@@ -73,6 +73,17 @@ Parse and authorize a biscuit token
 >>> authorizer.authorize()
 0
 
+When the token is rejected, `authorize` raises an `UnauthorizedError` carrying the policy that matched (if any) and the checks that failed.
+
+>>> from biscuit_auth import UnauthorizedError
+>>> try:
+...   AuthorizerBuilder("deny if user($u); allow if true").build(token).authorize()
+... except UnauthorizedError as e:
+...   print(e.matched_policy, e.failed_checks)
+MatchedPolicy(kind='deny', policy_id=0, code='deny if user($u)') []
+
+All the exceptions raised by biscuit_auth inherit from `BiscuitError`, and carry the `kind` of error as a snake_case name, along with details specific to each exception class. They can only be raised by the library: they can't be instantiated from python.
+
 In order to help with key rotation, biscuit tokens can optionally carry a root key identifier, helping the verifying party choose between several valid public keys.
 
 >>> def public_key_fn(kid):
@@ -114,7 +125,9 @@ Deserialization limits reject tokens that use features the verifying party does 
 ...   Biscuit.from_base64(attenuated_token.to_base64(), public_key_fn, limits)
 ... except BiscuitValidationError as e:
 ...   print(e)
+...   print(e.kind, e.limit)
 error deserializing or verifying the token: the token exceeds the deserialization limits: the token contains too many blocks
+token_limit too_many_blocks
 
 The same limits can be passed to `Biscuit.from_bytes`, `UnverifiedBiscuit.from_base64` and `UnverifiedBiscuit.from_bytes`.
 

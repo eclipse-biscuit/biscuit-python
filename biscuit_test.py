@@ -1,10 +1,11 @@
 import json
 import os
+import pickle
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from biscuit_auth import Algorithm, Authorizer, AuthorizationError, AuthorizerBuilder, BinaryOpKind, Biscuit, BiscuitBuildError, BiscuitBuilder, BiscuitValidationError, BlockBuilder, BlockLimits, Check, CheckKind, DeserializationLimits, Fact, MapKeyType, Policy, PrivateKey, PublicKey, Rule, ScopeKind, TermType, ThirdPartyBlock, ThirdPartyRequest, UnaryOpKind, UnverifiedBiscuit
+from biscuit_auth import Algorithm, Authorizer, AuthorizationError, AuthorizerBuilder, BinaryOpKind, Biscuit, BiscuitBuildError, BiscuitBlockError, BiscuitBuilder, BiscuitError, BiscuitSerializationError, BiscuitValidationError, BlockBuilder, DataLogError, BlockLimits, Check, CheckKind, DeserializationLimits, FailedCheck, Fact, MapKeyType, MatchedPolicy, ParseError, Policy, PrivateKey, PublicKey, Rule, ScopeKind, TermType, ThirdPartyBlock, ThirdPartyRequest, UnaryOpKind, UnauthorizedError, UnexpectedQueryResultError, RunLimitError, UnverifiedBiscuit
 
 def test_fact():
     fact = Fact('fact(1, true, "", "Test", hex:aabbcc, 2023-04-29T01:00:00Z)')
@@ -259,6 +260,138 @@ def test_key_selection():
       Biscuit.from_base64(token2, choose_key)
     except:
       pass
+
+def test_unauthorized_error():
+    authorizer = AuthorizerBuilder("check if true; reject if true; allow if false; deny if true;").build_unauthenticated()
+    with pytest.raises(UnauthorizedError) as excinfo:
+        authorizer.authorize()
+
+    error = excinfo.value
+    assert isinstance(error, AuthorizationError)
+    assert isinstance(error, BiscuitError)
+    assert error.matched_policy == MatchedPolicy("deny", 1, "deny if true")
+    assert error.failed_checks == [FailedCheck(None, 1, "reject if true")]
+    assert error.kind == "unauthorized"
+    assert "deny policy matched" in str(error)
+
+    unpickled = pickle.loads(pickle.dumps(error))
+    assert type(unpickled) is UnauthorizedError
+    assert str(unpickled) == str(error)
+    assert unpickled.matched_policy == error.matched_policy
+    assert unpickled.failed_checks == error.failed_checks
+
+def test_unauthorized_error_without_matching_policy():
+    root = PrivateKey.random()
+    token = BiscuitBuilder("user(\"1234\"); check if false").build(root)
+
+    with pytest.raises(UnauthorizedError) as excinfo:
+        AuthorizerBuilder("allow if user(\"5678\")").build(token).authorize()
+    assert excinfo.value.kind == "no_matching_policy"
+    assert excinfo.value.matched_policy is None
+    assert excinfo.value.failed_checks == [FailedCheck(0, 0, "check if false")]
+
+    with pytest.raises(UnauthorizedError) as excinfo:
+        AuthorizerBuilder("allow if user($u)").build(token).authorize()
+    assert excinfo.value.matched_policy == MatchedPolicy("allow", 0, "allow if user($u)")
+    assert excinfo.value.failed_checks == [FailedCheck(0, 0, "check if false")]
+
+def test_matched_policy_and_failed_check():
+    policy = MatchedPolicy("allow", 0, "allow if user($u)")
+    assert repr(policy) == "MatchedPolicy(kind='allow', policy_id=0, code='allow if user($u)')"
+    assert pickle.loads(pickle.dumps(policy)) == policy
+    assert hash(policy) == hash(MatchedPolicy("allow", 0, "allow if user($u)"))
+    with pytest.raises(ValueError):
+        MatchedPolicy("maybe", 0, "allow if true")
+
+    assert repr(MatchedPolicy("deny", 1, None)) == "MatchedPolicy(kind='deny', policy_id=1, code=None)"
+
+    check = FailedCheck(None, 2, "check all true")
+    assert repr(check) == "FailedCheck(block_id=None, check_id=2, code='check all true')"
+    assert pickle.loads(pickle.dumps(check)) == check
+
+def test_exceptions_cannot_be_instantiated():
+    for exception in [BiscuitError, DataLogError, AuthorizationError, UnauthorizedError, RunLimitError, UnexpectedQueryResultError, BiscuitBuildError, BiscuitBlockError, BiscuitValidationError, BiscuitSerializationError]:
+        with pytest.raises(TypeError):
+            exception("message")
+
+def test_datalog_error():
+    with pytest.raises(DataLogError) as excinfo:
+        Fact("fact(")
+    error = excinfo.value
+    assert error.kind == "parse_error"
+    assert error.parse_errors == [ParseError("", "missing term")]
+    assert error.missing_parameters == []
+    assert error.unused_parameters == []
+
+    unpickled = pickle.loads(pickle.dumps(error))
+    assert type(unpickled) is DataLogError
+    assert unpickled.parse_errors == error.parse_errors
+
+    with pytest.raises(DataLogError) as excinfo:
+        BlockBuilder("fact({a})", {"b": 1})
+    assert excinfo.value.kind == "parameters"
+    assert excinfo.value.parse_errors == []
+    assert excinfo.value.missing_parameters == ["a"]
+
+    with pytest.raises(DataLogError) as excinfo:
+        Fact("fact(true)", {"a": 1})
+    assert excinfo.value.unused_parameters == ["a"]
+
+    assert repr(ParseError("x", None)) == "ParseError(input='x', message=None)"
+    assert pickle.loads(pickle.dumps(ParseError("x", "y"))) == ParseError("x", "y")
+
+def test_validation_error():
+    root = PrivateKey.random()
+    token = BiscuitBuilder("user(\"1234\"); right(\"read\")").build(root)
+    data = token.to_bytes()
+
+    with pytest.raises(BiscuitValidationError) as excinfo:
+        Biscuit.from_bytes(data, PrivateKey.random().public_key)
+    assert excinfo.value.kind == "signature"
+    assert excinfo.value.block_id is None
+    assert excinfo.value.limit is None
+
+    with pytest.raises(BiscuitValidationError) as excinfo:
+        Biscuit.from_bytes(data, lambda kid: None)
+    assert excinfo.value.kind == "unknown_public_key"
+
+    limits = DeserializationLimits.allow_everything()
+    limits.authority.max_facts = 1
+    with pytest.raises(BiscuitValidationError) as excinfo:
+        Biscuit.from_bytes(data, root.public_key, limits)
+    assert excinfo.value.kind == "block_limit"
+    assert excinfo.value.block_id == 0
+    assert excinfo.value.limit == "too_many_facts"
+
+    limits = DeserializationLimits.allow_everything()
+    limits.max_token_size = 1
+    with pytest.raises(BiscuitValidationError) as excinfo:
+        Biscuit.from_bytes(data, root.public_key, limits)
+    assert excinfo.value.kind == "token_limit"
+    assert excinfo.value.block_id is None
+    assert excinfo.value.limit == "token_too_large"
+
+    unpickled = pickle.loads(pickle.dumps(excinfo.value))
+    assert type(unpickled) is BiscuitValidationError
+    assert (unpickled.kind, unpickled.limit) == ("token_limit", "token_too_large")
+
+def test_unexpected_query_result_error():
+    authorizer = AuthorizerBuilder("u(1); u(2);").build_unauthenticated()
+    with pytest.raises(UnexpectedQueryResultError) as excinfo:
+        authorizer.query_exactly_one(Rule("r($u) <- u($u)"))
+    assert excinfo.value.kind == "unexpected_query_result"
+    assert (excinfo.value.expected, excinfo.value.actual) == (1, 2)
+
+def test_enums_can_be_pickled():
+    for value in [CheckKind.Reject, TermType.Integer, MapKeyType.String, UnaryOpKind.Negate, BinaryOpKind.LessThan, ScopeKind.Authority]:
+        assert pickle.loads(pickle.dumps(value)) == value
+
+def test_exception_hierarchy():
+    for exception in [DataLogError, AuthorizationError, BiscuitBuildError, BiscuitBlockError, BiscuitValidationError, BiscuitSerializationError]:
+        assert issubclass(exception, BiscuitError)
+    assert issubclass(UnauthorizedError, AuthorizationError)
+    assert issubclass(RunLimitError, AuthorizationError)
+    assert issubclass(UnexpectedQueryResultError, AuthorizationError)
 
 def test_complete_lifecycle():
     private_key = PrivateKey("ed25519-private/473b5189232f3f597b5c2f3f9b0d5e28b1ee4e7cce67ec6b7fbf5984157a6b97")
@@ -569,20 +702,21 @@ def test_authorizer_query_exactly_one_and_limits():
 
     assert authorizer.fact_count > 0
     assert authorizer.query_exactly_one(Rule("r($u) <- user($u)")).terms == ["1234"]
-    with pytest.raises(AuthorizationError):
+    with pytest.raises(UnexpectedQueryResultError):
         authorizer.query_exactly_one(Rule("r($r) <- right($r)"))
-    with pytest.raises(AuthorizationError):
+    with pytest.raises(UnexpectedQueryResultError):
         authorizer.query_exactly_one(Rule("r($r) <- missing($r)"))
 
     limits = builder.limits()
     limits.max_steps = 1
-    with pytest.raises(AuthorizationError):
+    with pytest.raises(RunLimitError) as excinfo:
         authorizer.query(Rule("r($r) <- right($r)"), limits)
-    with pytest.raises(AuthorizationError):
+    assert excinfo.value.kind == "too_many_steps"
+    with pytest.raises(RunLimitError):
         authorizer.query_all(Rule("r($r) <- right($r)"), limits)
-    with pytest.raises(AuthorizationError):
+    with pytest.raises(RunLimitError):
         authorizer.query_exactly_one(Rule("r($u) <- user($u), right(\"read\")"), limits=limits)
-    with pytest.raises(AuthorizationError):
+    with pytest.raises(RunLimitError):
         builder.build(token).authorize(limits)
 
     assert len(authorizer.query(Rule("r($r) <- right($r)"))) == 2

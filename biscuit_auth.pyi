@@ -4,7 +4,8 @@ Type stubs for lib.rs
 
 from __future__ import annotations
 from datetime import timedelta
-from typing import Callable, Optional, Mapping, Any, List, Set, Union, TypeAlias, final
+from typing_extensions import disjoint_base
+from typing import Callable, Optional, Mapping, Any, List, Literal, Set, Union, TypeAlias, final
 
 __all__ = [
     "PublicKey",
@@ -31,8 +32,15 @@ __all__ = [
     "UnaryOpKind",
     "BinaryOpKind",
     "ScopeKind",
+    "BiscuitError",
     "DataLogError",
     "AuthorizationError",
+    "UnauthorizedError",
+    "RunLimitError",
+    "UnexpectedQueryResultError",
+    "ParseError",
+    "MatchedPolicy",
+    "FailedCheck",
     "BiscuitBuildError",
     "BiscuitBlockError",
     "BiscuitValidationError",
@@ -44,23 +52,107 @@ __all__ = [
     "Term",
 ]
 
-class DataLogError(Exception):
+# Base class for the exceptions raised by biscuit_auth
+#
+# Exceptions can only be raised by the library: they can't be instantiated from python
+@disjoint_base
+class BiscuitError(Exception):
+    # The kind of error, as a snake_case name (e.g. `"unknown_public_key"`, `"parse_error"`)
+    kind: str
+
+# Invalid datalog, or a value that can't be converted to or from a datalog term
+class DataLogError(BiscuitError):
+    # The datalog parse errors (empty if the error is not a parse error)
+    parse_errors: List[ParseError]
+    # The parameters used in the datalog code without a value
+    missing_parameters: List[str]
+    # The parameter values not used in the datalog code
+    unused_parameters: List[str]
+
+# Authorization or a query could not complete
+class AuthorizationError(BiscuitError):
     pass
 
-class AuthorizationError(Exception):
+# The token was evaluated and rejected
+class UnauthorizedError(AuthorizationError):
+    # The policy that matched, or `None` if no policy matched
+    matched_policy: Optional[MatchedPolicy]
+    # The checks that failed
+    failed_checks: List[FailedCheck]
+
+# The evaluation exceeded the authorizer's runtime limits
+class RunLimitError(AuthorizationError):
     pass
 
-class BiscuitBuildError(Exception):
+# A query did not return the expected number of facts
+class UnexpectedQueryResultError(AuthorizationError):
+    # The expected number of facts
+    expected: int
+    # The number of facts returned by the query
+    actual: int
+
+class BiscuitBuildError(BiscuitError):
     pass
 
-class BiscuitValidationError(Exception):
+# A token, a snapshot or a third-party request or block could not be deserialized or verified
+class BiscuitValidationError(BiscuitError):
+    # The index of the block exceeding the deserialization limits (0 is the authority block)
+    block_id: Optional[int]
+    # The deserialization limit that was exceeded, as a snake_case name (e.g. `"too_many_facts"`)
+    limit: Optional[str]
+
+class BiscuitSerializationError(BiscuitError):
     pass
 
-class BiscuitSerializationError(Exception):
+class BiscuitBlockError(BiscuitError):
     pass
 
-class BiscuitBlockError(Exception):
-    pass
+# A datalog parse error
+@final
+class ParseError:
+    def __new__(cls, input: str, message: Optional[str] = None) -> ParseError: ...
+
+    # The input remaining where the error happened
+    @property
+    def input(self) -> str: ...
+
+    # The error message, if any
+    @property
+    def message(self) -> Optional[str]: ...
+
+# The policy that matched during authorization
+@final
+class MatchedPolicy:
+    def __new__(cls, kind: Literal["allow", "deny"], policy_id: int, code: Optional[str]) -> MatchedPolicy: ...
+
+    # The kind of policy: `"allow"` or `"deny"`
+    @property
+    def kind(self) -> Literal["allow", "deny"]: ...
+
+    # The index of the policy in the authorizer
+    @property
+    def policy_id(self) -> int: ...
+
+    # The policy's datalog code (`None` if the policy could not be found in the authorizer)
+    @property
+    def code(self) -> Optional[str]: ...
+
+# A check that failed during authorization
+@final
+class FailedCheck:
+    def __new__(cls, block_id: Optional[int], check_id: int, code: str) -> FailedCheck: ...
+
+    # The index of the block containing the check (`None` for checks from the authorizer)
+    @property
+    def block_id(self) -> Optional[int]: ...
+
+    # The index of the check in its block (or in the authorizer)
+    @property
+    def check_id(self) -> int: ...
+
+    # The check's datalog code
+    @property
+    def code(self) -> str: ...
 
 # Also defined at runtime, in add_type_aliases (src/lib.rs). Keep both in sync.
 
@@ -437,8 +529,9 @@ class AuthorizerBuilder:
 class Authorizer:
     # Runs the authorization checks and policies
     #
-    # Returns the index of the matching allow policy, or an error containing the matching deny
-    # policy or a list of the failing checks
+    # Returns the index of the matching allow policy. Raises an `UnauthorizedError` carrying the
+    # matched policy (if any) and the failed checks if the token is rejected, and a
+    # `RunLimitError` if the evaluation exceeds the runtime limits
     #
     # :param limits: runtime limits overriding the authorizer's limits for this call
     # :type limits: AuthorizerLimits, optional
@@ -477,7 +570,7 @@ class Authorizer:
 
     # Query the authorizer like `query`, but expect exactly one result
     #
-    # Raises an `AuthorizationError` if the rule generates no facts or more than one
+    # Raises an `UnexpectedQueryResultError` if the rule generates no facts or more than one
     #
     # :param rule: a rule that will be ran against the authorizer contents
     # :type rule: Rule

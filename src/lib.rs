@@ -33,37 +33,11 @@ use pyo3::prelude::*;
 use pyo3::types::*;
 use pyo3::IntoPyObjectExt;
 
-use pyo3::create_exception;
-
+mod errors;
 mod limits;
+use errors::*;
 use limits::*;
 
-create_exception!(biscuit_auth, DataLogError, pyo3::exceptions::PyException);
-create_exception!(
-    biscuit_auth,
-    AuthorizationError,
-    pyo3::exceptions::PyException
-);
-create_exception!(
-    biscuit_auth,
-    BiscuitBuildError,
-    pyo3::exceptions::PyException
-);
-create_exception!(
-    biscuit_auth,
-    BiscuitValidationError,
-    pyo3::exceptions::PyException
-);
-create_exception!(
-    biscuit_auth,
-    BiscuitSerializationError,
-    pyo3::exceptions::PyException
-);
-create_exception!(
-    biscuit_auth,
-    BiscuitBlockError,
-    pyo3::exceptions::PyException
-);
 #[pyclass(eq, eq_int, hash, frozen, name = "Algorithm", from_py_object)]
 #[derive(PartialEq, Eq, Hash, Clone, Copy)]
 pub enum PyAlgorithm {
@@ -171,7 +145,7 @@ impl PyBiscuitBuilder {
                 .clone()
                 .expect("builder already consumed")
                 .build(&root.0)
-                .map_err(|e| BiscuitBuildError::new_err(e.to_string()))?,
+                .map_err(|e| ErrorClass::BiscuitBuildError.token_error(e))?,
         ))
     }
 
@@ -214,7 +188,7 @@ impl PyBiscuitBuilder {
                 .take()
                 .expect("builder already consumed")
                 .code_with_params(source, params, scope_params)
-                .map_err(|e| DataLogError::new_err(e.to_string()))?,
+                .map_err(|e| ErrorClass::DataLogError.token_error(e))?,
         );
 
         Ok(())
@@ -231,7 +205,7 @@ impl PyBiscuitBuilder {
                 .take()
                 .expect("builder already consumed")
                 .fact(fact.0.clone())
-                .map_err(|e| DataLogError::new_err(e.to_string()))?,
+                .map_err(|e| ErrorClass::DataLogError.token_error(e))?,
         );
 
         Ok(())
@@ -248,7 +222,7 @@ impl PyBiscuitBuilder {
                 .take()
                 .expect("builder already consumed")
                 .rule(rule.0.clone())
-                .map_err(|e| DataLogError::new_err(e.to_string()))?,
+                .map_err(|e| ErrorClass::DataLogError.token_error(e))?,
         );
 
         Ok(())
@@ -265,7 +239,7 @@ impl PyBiscuitBuilder {
                 .take()
                 .expect("builder already consumed")
                 .check(check.0.clone())
-                .map_err(|e| DataLogError::new_err(e.to_string()))?,
+                .map_err(|e| ErrorClass::DataLogError.token_error(e))?,
         );
 
         Ok(())
@@ -356,7 +330,7 @@ impl PyBiscuit {
         let limits = to_rust_limits(py, limits);
         match Biscuit::from_with_limits(data, PyKeyProvider { py_value: root }, &limits) {
             Ok(biscuit) => Ok(PyBiscuit(biscuit)),
-            Err(error) => Err(BiscuitValidationError::new_err(error.to_string())),
+            Err(error) => Err(ErrorClass::BiscuitValidationError.token_error(error)),
         }
     }
 
@@ -384,7 +358,7 @@ impl PyBiscuit {
         let limits = to_rust_limits(py, limits);
         match Biscuit::from_base64_with_limits(data, PyKeyProvider { py_value: root }, &limits) {
             Ok(biscuit) => Ok(PyBiscuit(biscuit)),
-            Err(error) => Err(BiscuitValidationError::new_err(error.to_string())),
+            Err(error) => Err(ErrorClass::BiscuitValidationError.token_error(error)),
         }
     }
 
@@ -395,7 +369,7 @@ impl PyBiscuit {
     pub fn to_bytes(&self) -> PyResult<Vec<u8>> {
         match self.0.to_vec() {
             Ok(vec) => Ok(vec),
-            Err(error) => Err(BiscuitSerializationError::new_err(error.to_string())),
+            Err(error) => Err(ErrorClass::BiscuitSerializationError.token_error(error)),
         }
     }
 
@@ -432,7 +406,7 @@ impl PyBiscuit {
     pub fn block_source(&self, index: usize) -> PyResult<String> {
         self.0
             .print_block_source(index)
-            .map_err(|e| BiscuitBlockError::new_err(e.to_string()))
+            .map_err(|e| ErrorClass::BiscuitBlockError.token_error(e))
     }
 
     /// Create a new `Biscuit` by appending an attenuation block
@@ -444,7 +418,7 @@ impl PyBiscuit {
     pub fn append(&self, block: &PyBlockBuilder) -> PyResult<PyBiscuit> {
         self.0
             .append(block.0.clone().expect("builder already consumed"))
-            .map_err(|e| BiscuitBuildError::new_err(e.to_string()))
+            .map_err(|e| ErrorClass::BiscuitBuildError.token_error(e))
             .map(PyBiscuit)
     }
 
@@ -455,7 +429,7 @@ impl PyBiscuit {
     pub fn seal(&self) -> PyResult<PyBiscuit> {
         self.0
             .seal()
-            .map_err(|e| BiscuitBuildError::new_err(e.to_string()))
+            .map_err(|e| ErrorClass::BiscuitBuildError.token_error(e))
             .map(PyBiscuit)
     }
 
@@ -474,7 +448,7 @@ impl PyBiscuit {
     ) -> PyResult<PyBiscuit> {
         self.0
             .append_third_party(external_key.0, block.0.clone())
-            .map_err(|e| BiscuitBuildError::new_err(e.to_string()))
+            .map_err(|e| ErrorClass::BiscuitBuildError.token_error(e))
             .map(PyBiscuit)
     }
 
@@ -485,7 +459,7 @@ impl PyBiscuit {
     pub fn third_party_request(&self) -> PyResult<PyThirdPartyRequest> {
         self.0
             .third_party_request()
-            .map_err(|e| BiscuitBuildError::new_err(e.to_string()))
+            .map_err(|e| ErrorClass::BiscuitBuildError.token_error(e))
             .map(PyThirdPartyRequest)
     }
 
@@ -509,7 +483,7 @@ impl PyBiscuit {
         let opt_key = self
             .0
             .block_external_key(index)
-            .map_err(|e| BiscuitBlockError::new_err(e.to_string()))?;
+            .map_err(|e| ErrorClass::BiscuitBlockError.token_error(e))?;
 
         Ok(opt_key.map(PyPublicKey))
     }
@@ -628,7 +602,7 @@ impl PyAuthorizerBuilder {
                 .take()
                 .expect("builder already consumed")
                 .code_with_params(source, params, scope_params)
-                .map_err(|e| DataLogError::new_err(e.to_string()))?,
+                .map_err(|e| ErrorClass::DataLogError.token_error(e))?,
         );
 
         Ok(())
@@ -645,7 +619,7 @@ impl PyAuthorizerBuilder {
                 .take()
                 .expect("builder already consumed")
                 .fact(fact.0.clone())
-                .map_err(|e| DataLogError::new_err(e.to_string()))?,
+                .map_err(|e| ErrorClass::DataLogError.token_error(e))?,
         );
 
         Ok(())
@@ -662,7 +636,7 @@ impl PyAuthorizerBuilder {
                 .take()
                 .expect("builder already consumed")
                 .rule(rule.0.clone())
-                .map_err(|e| DataLogError::new_err(e.to_string()))?,
+                .map_err(|e| ErrorClass::DataLogError.token_error(e))?,
         );
 
         Ok(())
@@ -679,7 +653,7 @@ impl PyAuthorizerBuilder {
                 .take()
                 .expect("builder already consumed")
                 .check(check.0.clone())
-                .map_err(|e| DataLogError::new_err(e.to_string()))?,
+                .map_err(|e| ErrorClass::DataLogError.token_error(e))?,
         );
 
         Ok(())
@@ -696,7 +670,7 @@ impl PyAuthorizerBuilder {
                 .take()
                 .expect("builder already consumed")
                 .policy(policy.0.clone())
-                .map_err(|e| DataLogError::new_err(e.to_string()))?,
+                .map_err(|e| ErrorClass::DataLogError.token_error(e))?,
         );
 
         Ok(())
@@ -826,7 +800,7 @@ impl PyAuthorizerBuilder {
             .clone()
             .expect("builder already consumed")
             .to_base64_snapshot()
-            .map_err(|error| BiscuitSerializationError::new_err(error.to_string()))
+            .map_err(|error| ErrorClass::BiscuitSerializationError.token_error(error))
     }
 
     /// Take a snapshot of the authorizer and return it, as raw bytes
@@ -838,7 +812,7 @@ impl PyAuthorizerBuilder {
             .clone()
             .expect("builder already consumed")
             .to_raw_snapshot()
-            .map_err(|error| BiscuitSerializationError::new_err(error.to_string()))
+            .map_err(|error| ErrorClass::BiscuitSerializationError.token_error(error))
     }
 
     /// Build an authorizer builder from a base64-encoded snapshot
@@ -851,7 +825,7 @@ impl PyAuthorizerBuilder {
     pub fn from_base64_snapshot(_: &Bound<PyType>, input: &str) -> PyResult<Self> {
         Ok(PyAuthorizerBuilder(Some(
             AuthorizerBuilder::from_base64_snapshot(input)
-                .map_err(|error| BiscuitValidationError::new_err(error.to_string()))?,
+                .map_err(|error| ErrorClass::BiscuitValidationError.token_error(error))?,
         )))
     }
 
@@ -865,7 +839,7 @@ impl PyAuthorizerBuilder {
     pub fn from_raw_snapshot(_: &Bound<PyType>, input: &[u8]) -> PyResult<Self> {
         Ok(PyAuthorizerBuilder(Some(
             AuthorizerBuilder::from_raw_snapshot(input)
-                .map_err(|error| BiscuitValidationError::new_err(error.to_string()))?,
+                .map_err(|error| ErrorClass::BiscuitValidationError.token_error(error))?,
         )))
     }
 
@@ -881,7 +855,7 @@ impl PyAuthorizerBuilder {
                 .clone()
                 .expect("builder already consumed")
                 .build(&token.0)
-                .map_err(|e| BiscuitValidationError::new_err(e.to_string()))?,
+                .map_err(|e| ErrorClass::BiscuitValidationError.token_error(e))?,
         ))
     }
 
@@ -891,7 +865,7 @@ impl PyAuthorizerBuilder {
                 .clone()
                 .expect("builder already consumed")
                 .build_unauthenticated()
-                .map_err(|e| BiscuitValidationError::new_err(e.to_string()))?,
+                .map_err(|e| ErrorClass::BiscuitValidationError.token_error(e))?,
         ))
     }
 
@@ -911,8 +885,9 @@ pub struct PyAuthorizer(Authorizer);
 impl PyAuthorizer {
     /// Runs the authorization checks and policies
     ///
-    /// Returns the index of the matching allow policy, or an error containing the matching deny
-    /// policy or a list of the failing checks
+    /// Returns the index of the matching allow policy. Raises an `UnauthorizedError` carrying the
+    /// matched policy (if any) and the failed checks if the token is rejected, and a
+    /// `RunLimitError` if the evaluation exceeds the runtime limits
     ///
     /// :param limits: runtime limits overriding the authorizer's limits for this call
     /// :type limits: AuthorizerLimits, optional
@@ -924,7 +899,9 @@ impl PyAuthorizer {
             Some(limits) => self.0.authorize_with_limits(limits.into()),
             None => self.0.authorize(),
         }
-        .map_err(|error| AuthorizationError::new_err(error.to_string()))
+        .map_err(|error| {
+            ErrorClass::AuthorizationError.token_error_with_policies(error, || self.0.dump().3)
+        })
     }
 
     /// Query the authorizer by returning all the `Fact`s generated by the provided `Rule`. The generated facts won't be
@@ -949,7 +926,9 @@ impl PyAuthorizer {
             Some(limits) => self.0.query_with_limits(rule.0.clone(), limits.into()),
             None => self.0.query(rule.0.clone()),
         }
-        .map_err(|error| AuthorizationError::new_err(error.to_string()))?;
+        .map_err(|error| {
+            ErrorClass::AuthorizationError.token_error_with_policies(error, || self.0.dump().3)
+        })?;
 
         Ok(results
             .iter()
@@ -980,7 +959,9 @@ impl PyAuthorizer {
             Some(limits) => self.0.query_all_with_limits(rule.0.clone(), limits.into()),
             None => self.0.query_all(rule.0.clone()),
         }
-        .map_err(|error| AuthorizationError::new_err(error.to_string()))?;
+        .map_err(|error| {
+            ErrorClass::AuthorizationError.token_error_with_policies(error, || self.0.dump().3)
+        })?;
 
         Ok(results
             .iter()
@@ -990,7 +971,7 @@ impl PyAuthorizer {
 
     /// Query the authorizer like `query`, but expect exactly one result
     ///
-    /// Raises an `AuthorizationError` if the rule generates no facts or more than one
+    /// Raises an `UnexpectedQueryResultError` if the rule generates no facts or more than one
     ///
     /// :param rule: a rule that will be ran against the authorizer contents
     /// :type rule: Rule
@@ -1008,10 +989,11 @@ impl PyAuthorizer {
         if results.len() == 1 {
             Ok(results.remove(0))
         } else {
-            Err(AuthorizationError::new_err(
-                error::Token::RunLimit(error::RunLimit::UnexpectedQueryResult(1, results.len()))
-                    .to_string(),
-            ))
+            Err(
+                ErrorClass::AuthorizationError.token_error(error::Token::RunLimit(
+                    error::RunLimit::UnexpectedQueryResult(1, results.len()),
+                )),
+            )
         }
     }
 
@@ -1051,7 +1033,7 @@ impl PyAuthorizer {
     pub fn base64_snapshot(&self) -> PyResult<String> {
         self.0
             .to_base64_snapshot()
-            .map_err(|error| BiscuitSerializationError::new_err(error.to_string()))
+            .map_err(|error| ErrorClass::BiscuitSerializationError.token_error(error))
     }
 
     /// Take a snapshot of the authorizer and return it, as raw bytes
@@ -1061,7 +1043,7 @@ impl PyAuthorizer {
     pub fn raw_snapshot(&self) -> PyResult<Vec<u8>> {
         self.0
             .to_raw_snapshot()
-            .map_err(|error| BiscuitSerializationError::new_err(error.to_string()))
+            .map_err(|error| ErrorClass::BiscuitSerializationError.token_error(error))
     }
 
     /// Build an authorizer from a base64-encoded snapshot
@@ -1074,7 +1056,7 @@ impl PyAuthorizer {
     pub fn from_base64_snapshot(_: &Bound<PyType>, input: &str) -> PyResult<Self> {
         Ok(PyAuthorizer(
             Authorizer::from_base64_snapshot(input)
-                .map_err(|error| BiscuitValidationError::new_err(error.to_string()))?,
+                .map_err(|error| ErrorClass::BiscuitValidationError.token_error(error))?,
         ))
     }
 
@@ -1087,7 +1069,7 @@ impl PyAuthorizer {
     #[classmethod]
     pub fn from_raw_snapshot(_: &Bound<PyType>, input: &[u8]) -> PyResult<Self> {
         Ok(PyAuthorizer(Authorizer::from_raw_snapshot(input).map_err(
-            |error| BiscuitValidationError::new_err(error.to_string()),
+            |error| ErrorClass::BiscuitValidationError.token_error(error),
         )?))
     }
 
@@ -1143,7 +1125,7 @@ impl PyBlockBuilder {
                 .take()
                 .expect("builder already consumed")
                 .fact(fact.0.clone())
-                .map_err(|e| DataLogError::new_err(e.to_string()))?,
+                .map_err(|e| ErrorClass::DataLogError.token_error(e))?,
         );
 
         Ok(())
@@ -1160,7 +1142,7 @@ impl PyBlockBuilder {
                 .take()
                 .expect("builder already consumed")
                 .rule(rule.0.clone())
-                .map_err(|e| DataLogError::new_err(e.to_string()))?,
+                .map_err(|e| ErrorClass::DataLogError.token_error(e))?,
         );
 
         Ok(())
@@ -1177,7 +1159,7 @@ impl PyBlockBuilder {
                 .take()
                 .expect("builder already consumed")
                 .check(check.0.clone())
-                .map_err(|e| DataLogError::new_err(e.to_string()))?,
+                .map_err(|e| ErrorClass::DataLogError.token_error(e))?,
         );
 
         Ok(())
@@ -1236,7 +1218,7 @@ impl PyBlockBuilder {
                 .take()
                 .expect("builder already consumed")
                 .code_with_params(source, params, scope_params)
-                .map_err(|e| DataLogError::new_err(e.to_string()))?,
+                .map_err(|e| ErrorClass::DataLogError.token_error(e))?,
         );
         Ok(())
     }
@@ -1265,7 +1247,7 @@ impl PyThirdPartyRequest {
     pub fn from_bytes(_: &Bound<PyType>, data: &[u8]) -> PyResult<PyThirdPartyRequest> {
         ThirdPartyRequest::deserialize(data)
             .map(PyThirdPartyRequest)
-            .map_err(|e| BiscuitValidationError::new_err(e.to_string()))
+            .map_err(|e| ErrorClass::BiscuitValidationError.token_error(e))
     }
 
     /// Deserializes a third-party request from URL safe base 64 data
@@ -1278,7 +1260,7 @@ impl PyThirdPartyRequest {
     pub fn from_base64(_: &Bound<PyType>, data: &str) -> PyResult<PyThirdPartyRequest> {
         ThirdPartyRequest::deserialize_base64(data)
             .map(PyThirdPartyRequest)
-            .map_err(|e| BiscuitValidationError::new_err(e.to_string()))
+            .map_err(|e| ErrorClass::BiscuitValidationError.token_error(e))
     }
 
     /// Serializes to raw bytes
@@ -1288,7 +1270,7 @@ impl PyThirdPartyRequest {
     pub fn to_bytes(&self) -> PyResult<Vec<u8>> {
         self.0
             .serialize()
-            .map_err(|e| BiscuitSerializationError::new_err(e.to_string()))
+            .map_err(|e| ErrorClass::BiscuitSerializationError.token_error(e))
     }
 
     /// Serializes to URL safe base 64 data
@@ -1298,7 +1280,7 @@ impl PyThirdPartyRequest {
     pub fn to_base64(&self) -> PyResult<String> {
         self.0
             .serialize_base64()
-            .map_err(|e| BiscuitSerializationError::new_err(e.to_string()))
+            .map_err(|e| ErrorClass::BiscuitSerializationError.token_error(e))
     }
 
     /// Create a third-party block
@@ -1320,7 +1302,7 @@ impl PyThirdPartyRequest {
                 &private_key.0,
                 block.0.clone().expect("builder already consumed"),
             )
-            .map_err(|e| BiscuitBuildError::new_err(e.to_string()))
+            .map_err(|e| ErrorClass::BiscuitBuildError.token_error(e))
             .map(PyThirdPartyBlock)
     }
 }
@@ -1343,7 +1325,7 @@ impl PyThirdPartyBlock {
     pub fn from_bytes(_: &Bound<PyType>, data: &[u8]) -> PyResult<PyThirdPartyBlock> {
         ThirdPartyBlock::deserialize(data)
             .map(PyThirdPartyBlock)
-            .map_err(|e| BiscuitValidationError::new_err(e.to_string()))
+            .map_err(|e| ErrorClass::BiscuitValidationError.token_error(e))
     }
 
     /// Deserializes a third-party block from URL safe base 64 data
@@ -1358,7 +1340,7 @@ impl PyThirdPartyBlock {
     pub fn from_base64(_: &Bound<PyType>, data: &str) -> PyResult<PyThirdPartyBlock> {
         ThirdPartyBlock::deserialize_base64(data)
             .map(PyThirdPartyBlock)
-            .map_err(|e| BiscuitValidationError::new_err(e.to_string()))
+            .map_err(|e| ErrorClass::BiscuitValidationError.token_error(e))
     }
 
     /// Serializes to raw bytes
@@ -1368,7 +1350,7 @@ impl PyThirdPartyBlock {
     pub fn to_bytes(&self) -> PyResult<Vec<u8>> {
         self.0
             .serialize()
-            .map_err(|e| BiscuitSerializationError::new_err(e.to_string()))
+            .map_err(|e| ErrorClass::BiscuitSerializationError.token_error(e))
     }
 
     /// Serializes to URL safe base 64 data
@@ -1378,7 +1360,7 @@ impl PyThirdPartyBlock {
     pub fn to_base64(&self) -> PyResult<String> {
         self.0
             .serialize_base64()
-            .map_err(|e| BiscuitSerializationError::new_err(e.to_string()))
+            .map_err(|e| ErrorClass::BiscuitSerializationError.token_error(e))
     }
 }
 
@@ -1622,12 +1604,11 @@ fn inner_term_to_py(t: &builder::Term, py: Python<'_>) -> PyResult<Py<PyAny>> {
     match t {
         builder::Term::Integer(i) => (*i).into_py_any(py),
         builder::Term::Str(s) => s.into_py_any(py),
-        builder::Term::Date(d) => {
-            Utc.timestamp_opt(*d as i64, 0)
-                .single()
-                .ok_or_else(|| DataLogError::new_err("Invalid timestamp".to_string()))?
-                .into_py_any(py)
-        }
+        builder::Term::Date(d) => Utc
+            .timestamp_opt(*d as i64, 0)
+            .single()
+            .ok_or_else(|| datalog_error("conversion_error", "Invalid timestamp"))?
+            .into_py_any(py),
         builder::Term::Bytes(bs) => bs.clone().into_py_any(py),
         builder::Term::Bool(b) => (*b).into_py_any(py),
         builder::Term::Null => py.None().into_py_any(py),
@@ -1652,7 +1633,7 @@ fn inner_term_to_py(t: &builder::Term, py: Python<'_>) -> PyResult<Py<PyAny>> {
                     MapKey::Integer(i) => (*i).into_py_any(py)?,
                     MapKey::Str(s) => s.into_py_any(py)?,
                     MapKey::Parameter(_) => {
-                        return Err(DataLogError::new_err("Invalid map key".to_string()))
+                        return Err(datalog_error("conversion_error", "Invalid map key"))
                     }
                 };
                 dict.set_item(key, inner_term_to_py(v, py)?)?;
@@ -1660,7 +1641,7 @@ fn inner_term_to_py(t: &builder::Term, py: Python<'_>) -> PyResult<Py<PyAny>> {
             dict.into_py_any(py)
         }
         builder::Term::Parameter(_) | builder::Term::Variable(_) => {
-            Err(DataLogError::new_err("Invalid term value".to_string()))
+            Err(datalog_error("conversion_error", "Invalid term value"))
         }
     }
 }
@@ -1710,22 +1691,17 @@ impl NestedPyTerm {
             NestedPyTerm::Str(s) => Ok(builder::Term::Str(s.to_string())),
             NestedPyTerm::Bytes(b) => Ok(b.clone().into()),
             NestedPyTerm::Bool(b) => Ok((*b).into()),
-            NestedPyTerm::Date(PyDate(py_date)) => {
-                Python::attach(|py| {
-                    let dt: chrono::DateTime<chrono::Utc> = py_date.extract(py)?;
-                    let ts = dt.timestamp();
-                    if ts < 0 {
-                        return Err(PyValueError::new_err(
-                            "Only positive timestamps supported",
-                        ));
-                    }
-                    Ok(builder::Term::Date(ts as u64))
-                })
-            }
+            NestedPyTerm::Date(PyDate(py_date)) => Python::attach(|py| {
+                let dt: chrono::DateTime<chrono::Utc> = py_date.extract(py)?;
+                let ts = dt.timestamp();
+                if ts < 0 {
+                    return Err(PyValueError::new_err("Only positive timestamps supported"));
+                }
+                Ok(builder::Term::Date(ts as u64))
+            }),
         }
     }
 }
-
 
 impl PyTerm {
     pub fn to_term(&self) -> PyResult<builder::Term> {
@@ -1781,11 +1757,11 @@ impl PyFact {
     pub fn new(source: &str, parameters: Option<HashMap<String, PyTerm>>) -> PyResult<Self> {
         let mut fact: builder::Fact = source
             .try_into()
-            .map_err(|e: error::Token| DataLogError::new_err(e.to_string()))?;
+            .map_err(|e: error::Token| ErrorClass::DataLogError.token_error(e))?;
         if let Some(parameters) = parameters {
             for (k, v) in parameters {
                 fact.set(&k, v.to_term()?)
-                    .map_err(|e: error::Token| DataLogError::new_err(e.to_string()))?;
+                    .map_err(|e: error::Token| ErrorClass::DataLogError.token_error(e))?;
             }
         }
         Ok(PyFact(fact))
@@ -1831,18 +1807,18 @@ impl PyRule {
     ) -> PyResult<Self> {
         let mut rule: builder::Rule = source
             .try_into()
-            .map_err(|e: error::Token| DataLogError::new_err(e.to_string()))?;
+            .map_err(|e: error::Token| ErrorClass::DataLogError.token_error(e))?;
         if let Some(parameters) = parameters {
             for (k, v) in parameters {
                 rule.set(&k, v.to_term()?)
-                    .map_err(|e: error::Token| DataLogError::new_err(e.to_string()))?;
+                    .map_err(|e: error::Token| ErrorClass::DataLogError.token_error(e))?;
             }
         }
 
         if let Some(scope_parameters) = scope_parameters {
             for (k, v) in scope_parameters {
                 rule.set_scope(&k, v.0)
-                    .map_err(|e: error::Token| DataLogError::new_err(e.to_string()))?;
+                    .map_err(|e: error::Token| ErrorClass::DataLogError.token_error(e))?;
             }
         }
         Ok(PyRule(rule))
@@ -1876,12 +1852,12 @@ impl PyCheck {
     ) -> PyResult<Self> {
         let mut check: builder::Check = source
             .try_into()
-            .map_err(|e: error::Token| DataLogError::new_err(e.to_string()))?;
+            .map_err(|e: error::Token| ErrorClass::DataLogError.token_error(e))?;
         if let Some(parameters) = parameters {
             for (k, v) in parameters {
                 check
                     .set(&k, v.to_term()?)
-                    .map_err(|e: error::Token| DataLogError::new_err(e.to_string()))?;
+                    .map_err(|e: error::Token| ErrorClass::DataLogError.token_error(e))?;
             }
         }
 
@@ -1889,7 +1865,7 @@ impl PyCheck {
             for (k, v) in scope_parameters {
                 check
                     .set_scope(&k, v.0)
-                    .map_err(|e: error::Token| DataLogError::new_err(e.to_string()))?;
+                    .map_err(|e: error::Token| ErrorClass::DataLogError.token_error(e))?;
             }
         }
         Ok(PyCheck(check))
@@ -1923,12 +1899,12 @@ impl PyPolicy {
     ) -> PyResult<Self> {
         let mut policy: builder::Policy = source
             .try_into()
-            .map_err(|e: error::Token| DataLogError::new_err(e.to_string()))?;
+            .map_err(|e: error::Token| ErrorClass::DataLogError.token_error(e))?;
         if let Some(parameters) = parameters {
             for (k, v) in parameters {
                 policy
                     .set(&k, v.to_term()?)
-                    .map_err(|e: error::Token| DataLogError::new_err(e.to_string()))?;
+                    .map_err(|e: error::Token| ErrorClass::DataLogError.token_error(e))?;
             }
         }
 
@@ -1936,7 +1912,7 @@ impl PyPolicy {
             for (k, v) in scope_parameters {
                 policy
                     .set_scope(&k, v.0)
-                    .map_err(|e: error::Token| DataLogError::new_err(e.to_string()))?;
+                    .map_err(|e: error::Token| ErrorClass::DataLogError.token_error(e))?;
             }
         }
         Ok(PyPolicy(policy))
@@ -1974,7 +1950,7 @@ impl PyUnverifiedBiscuit {
         let limits = to_rust_limits(py, limits);
         match UnverifiedBiscuit::from_with_limits(data, &limits) {
             Ok(biscuit) => Ok(PyUnverifiedBiscuit(biscuit)),
-            Err(error) => Err(BiscuitValidationError::new_err(error.to_string())),
+            Err(error) => Err(ErrorClass::BiscuitValidationError.token_error(error)),
         }
     }
 
@@ -1999,7 +1975,7 @@ impl PyUnverifiedBiscuit {
         let limits = to_rust_limits(py, limits);
         match UnverifiedBiscuit::from_base64_with_limits(data, &limits) {
             Ok(biscuit) => Ok(PyUnverifiedBiscuit(biscuit)),
-            Err(error) => Err(BiscuitValidationError::new_err(error.to_string())),
+            Err(error) => Err(ErrorClass::BiscuitValidationError.token_error(error)),
         }
     }
 
@@ -2028,7 +2004,7 @@ impl PyUnverifiedBiscuit {
     pub fn block_source(&self, index: usize) -> PyResult<String> {
         self.0
             .print_block_source(index)
-            .map_err(|e| BiscuitBlockError::new_err(e.to_string()))
+            .map_err(|e| ErrorClass::BiscuitBlockError.token_error(e))
     }
 
     /// Create a new `UnverifiedBiscuit` by appending an attenuation block
@@ -2040,7 +2016,7 @@ impl PyUnverifiedBiscuit {
     pub fn append(&self, block: &PyBlockBuilder) -> PyResult<PyUnverifiedBiscuit> {
         self.0
             .append(block.0.clone().expect("builder already consumed"))
-            .map_err(|e| BiscuitBuildError::new_err(e.to_string()))
+            .map_err(|e| ErrorClass::BiscuitBuildError.token_error(e))
             .map(PyUnverifiedBiscuit)
     }
 
@@ -2051,7 +2027,7 @@ impl PyUnverifiedBiscuit {
     pub fn to_bytes(&self) -> PyResult<Vec<u8>> {
         self.0
             .to_vec()
-            .map_err(|e| BiscuitSerializationError::new_err(e.to_string()))
+            .map_err(|e| ErrorClass::BiscuitSerializationError.token_error(e))
     }
 
     /// Serializes to URL safe base 64 data
@@ -2061,7 +2037,7 @@ impl PyUnverifiedBiscuit {
     pub fn to_base64(&self) -> PyResult<String> {
         self.0
             .to_base64()
-            .map_err(|e| BiscuitSerializationError::new_err(e.to_string()))
+            .map_err(|e| ErrorClass::BiscuitSerializationError.token_error(e))
     }
 
     /// Seals the token, preventing further attenuation
@@ -2071,7 +2047,7 @@ impl PyUnverifiedBiscuit {
     pub fn seal(&self) -> PyResult<PyUnverifiedBiscuit> {
         self.0
             .seal()
-            .map_err(|e| BiscuitBuildError::new_err(e.to_string()))
+            .map_err(|e| ErrorClass::BiscuitBuildError.token_error(e))
             .map(PyUnverifiedBiscuit)
     }
 
@@ -2082,7 +2058,7 @@ impl PyUnverifiedBiscuit {
     pub fn third_party_request(&self) -> PyResult<PyThirdPartyRequest> {
         self.0
             .third_party_request()
-            .map_err(|e| BiscuitBuildError::new_err(e.to_string()))
+            .map_err(|e| ErrorClass::BiscuitBuildError.token_error(e))
             .map(PyThirdPartyRequest)
     }
 
@@ -2099,10 +2075,10 @@ impl PyUnverifiedBiscuit {
         let block = block
             .0
             .serialize()
-            .map_err(|e| BiscuitSerializationError::new_err(e.to_string()))?;
+            .map_err(|e| ErrorClass::BiscuitSerializationError.token_error(e))?;
         self.0
             .append_third_party(&block)
-            .map_err(|e| BiscuitBuildError::new_err(e.to_string()))
+            .map_err(|e| ErrorClass::BiscuitBuildError.token_error(e))
             .map(PyUnverifiedBiscuit)
     }
 
@@ -2116,7 +2092,7 @@ impl PyUnverifiedBiscuit {
         let opt_key = self
             .0
             .block_external_key(index)
-            .map_err(|e| BiscuitBlockError::new_err(e.to_string()))?;
+            .map_err(|e| ErrorClass::BiscuitBlockError.token_error(e))?;
 
         Ok(opt_key.map(PyPublicKey))
     }
@@ -2147,7 +2123,7 @@ impl PyUnverifiedBiscuit {
             self.0
                 .clone()
                 .verify(PyKeyProvider { py_value: root })
-                .map_err(|e| BiscuitValidationError::new_err(e.to_string()))?,
+                .map_err(|e| ErrorClass::BiscuitValidationError.token_error(e))?,
         ))
     }
 }
@@ -2180,18 +2156,7 @@ pub fn biscuit_auth(py: Python, m: &Bound<PyModule>) -> PyResult<()> {
     m.add_class::<PyBinaryOpKind>()?;
     m.add_class::<PyScopeKind>()?;
 
-    m.add("DataLogError", py.get_type::<DataLogError>())?;
-    m.add("AuthorizationError", py.get_type::<AuthorizationError>())?;
-    m.add("BiscuitBuildError", py.get_type::<BiscuitBuildError>())?;
-    m.add("BiscuitBlockError", py.get_type::<BiscuitBlockError>())?;
-    m.add(
-        "BiscuitValidationError",
-        py.get_type::<BiscuitValidationError>(),
-    )?;
-    m.add(
-        "BiscuitSerializationError",
-        py.get_type::<BiscuitSerializationError>(),
-    )?;
+    add_error_classes(m)?;
 
     add_type_aliases(py, m)?;
 

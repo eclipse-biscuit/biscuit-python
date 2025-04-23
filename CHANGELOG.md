@@ -16,6 +16,13 @@
 - `PublicKey.algorithm` and `PrivateKey.algorithm`
 - `Authorizer.query_all`, to query facts from all the blocks regardless of trust scopes, and execution statistics: `Authorizer.execution_time`, `Authorizer.iterations` and `Authorizer.elapsed_steps`
 - `Authorizer.query_exactly_one` and `Authorizer.fact_count`. `Authorizer.authorize`, `Authorizer.query`, `Authorizer.query_all` and `Authorizer.query_exactly_one` take optional `AuthorizerLimits` overriding the authorizer's limits for the call
+- structured errors: all the exceptions raised by biscuit_auth inherit from `BiscuitError`, and carry the `kind` of error as a snake_case name (e.g. `"unknown_public_key"`). Exceptions keep biscuit-auth's message and can be pickled
+  - when a token is rejected, `Authorizer.authorize` raises `UnauthorizedError` (a subclass of `AuthorizationError`) with the `matched_policy` (a `MatchedPolicy`, or `None`) and the `failed_checks` (a list of `FailedCheck`)
+  - exceeded runtime limits raise `RunLimitError`, and `Authorizer.query_exactly_one` raises `UnexpectedQueryResultError` with the `expected` and `actual` number of facts (both are subclasses of `AuthorizationError`)
+  - `DataLogError` carries the `parse_errors` (a list of `ParseError`), the `missing_parameters` and the `unused_parameters`
+  - `BiscuitValidationError` carries the `limit` exceeded during deserialization and the `block_id` of the block exceeding it
+- BREAKING: exceptions can't be instantiated from python anymore
+- limits enums (`CheckKind`, `TermType`, etc.) can be pickled
 
 # 0.4.0
 
