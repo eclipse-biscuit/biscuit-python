@@ -4,7 +4,7 @@ Type stubs for lib.rs
 
 from __future__ import annotations
 from datetime import timedelta
-from typing import Callable, Optional, Mapping, Any, List, Union, TypeAlias, final
+from typing import Callable, Optional, Mapping, Any, List, Set, Union, TypeAlias, final
 
 __all__ = [
     "PublicKey",
@@ -23,6 +23,14 @@ __all__ = [
     "Algorithm",
     "ThirdPartyRequest",
     "ThirdPartyBlock",
+    "DeserializationLimits",
+    "BlockLimits",
+    "CheckKind",
+    "TermType",
+    "MapKeyType",
+    "UnaryOpKind",
+    "BinaryOpKind",
+    "ScopeKind",
     "DataLogError",
     "AuthorizationError",
     "BiscuitBuildError",
@@ -165,11 +173,16 @@ class Biscuit:
     # :type data: bytes
     # :param root: either a public key or a function taking an integer (or `None`) and returning an public key
     # :type root: function,PublicKey
+    # :param limits: restrictions on the features the token may contain
+    # :type limits: DeserializationLimits, optional
     # :return: the parsed and verified biscuit
     # :rtype: Biscuit
     @classmethod
     def from_bytes(
-        cls, data: bytes, root: PublicKey | PublicKeyProvider
+        cls,
+        data: bytes,
+        root: PublicKey | PublicKeyProvider,
+        limits: Optional[DeserializationLimits] = None,
     ) -> Biscuit: ...
 
     # Deserializes a token from URL safe base 64 data
@@ -180,10 +193,17 @@ class Biscuit:
     # :type data: str
     # :param root: either a public key or a function taking an integer (or `None`) and returning an public key
     # :type root: function,PublicKey
+    # :param limits: restrictions on the features the token may contain
+    # :type limits: DeserializationLimits, optional
     # :return: the parsed and verified biscuit
     # :rtype: Biscuit
     @classmethod
-    def from_base64(cls, data: str, root: PublicKey | PublicKeyProvider) -> Biscuit: ...
+    def from_base64(
+        cls,
+        data: str,
+        root: PublicKey | PublicKeyProvider,
+        limits: Optional[DeserializationLimits] = None,
+    ) -> Biscuit: ...
 
     # Serializes to raw bytes
     #
@@ -684,16 +704,35 @@ class Policy:
 # Representation of a biscuit token that has been parsed but not cryptographically verified
 @final
 class UnverifiedBiscuit:
+    # Deserializes a token from raw data
+    #
+    # The signature will NOT be checked
+    #
+    # :param data: raw biscuit bytes
+    # :type data: bytes
+    # :param limits: restrictions on the features the token may contain
+    # :type limits: DeserializationLimits, optional
+    # :return: the parsed, unverified biscuit
+    # :rtype: UnverifiedBiscuit
+    @classmethod
+    def from_bytes(
+        cls, data: bytes, limits: Optional[DeserializationLimits] = None
+    ) -> UnverifiedBiscuit: ...
+
     # Deserializes a token from URL safe base 64 data
     #
     # The signature will NOT be checked
     #
     # :param data: a (url-safe) base64-encoded string
     # :type data: str
+    # :param limits: restrictions on the features the token may contain
+    # :type limits: DeserializationLimits, optional
     # :return: the parsed, unverified biscuit
     # :rtype: UnverifiedBiscuit
     @classmethod
-    def from_base64(cls, data: str) -> UnverifiedBiscuit: ...
+    def from_base64(
+        cls, data: str, limits: Optional[DeserializationLimits] = None
+    ) -> UnverifiedBiscuit: ...
 
     # Returns the root key identifier for this `UnverifiedBiscuit` (or `None` if there is none)
     #
@@ -758,3 +797,158 @@ class ThirdPartyRequest:
 @final
 class ThirdPartyBlock:
     pass
+
+# Kind of a datalog check, as used in `BlockLimits.allowed_check_kinds`
+@final
+class CheckKind:
+    One: CheckKind
+    All: CheckKind
+    Reject: CheckKind
+
+# Type of a datalog term, as used in `BlockLimits.allowed_term_types`
+@final
+class TermType:
+    Integer: TermType
+    String: TermType
+    Date: TermType
+    Bytes: TermType
+    Bool: TermType
+    Set: TermType
+    Null: TermType
+    Array: TermType
+    Map: TermType
+
+# Type of a map key, as used in `BlockLimits.allowed_map_key_types`
+@final
+class MapKeyType:
+    Integer: MapKeyType
+    String: MapKeyType
+
+# Kind of a unary operation, as used in `BlockLimits.allowed_unary_ops`
+@final
+class UnaryOpKind:
+    Negate: UnaryOpKind
+    Parens: UnaryOpKind
+    Length: UnaryOpKind
+    TypeOf: UnaryOpKind
+    Ffi: UnaryOpKind
+
+# Kind of a binary operation, as used in `BlockLimits.allowed_binary_ops`
+@final
+class BinaryOpKind:
+    LessThan: BinaryOpKind
+    GreaterThan: BinaryOpKind
+    LessOrEqual: BinaryOpKind
+    GreaterOrEqual: BinaryOpKind
+    Equal: BinaryOpKind
+    Contains: BinaryOpKind
+    Prefix: BinaryOpKind
+    Suffix: BinaryOpKind
+    Regex: BinaryOpKind
+    Add: BinaryOpKind
+    Sub: BinaryOpKind
+    Mul: BinaryOpKind
+    Div: BinaryOpKind
+    And: BinaryOpKind
+    Or: BinaryOpKind
+    Intersection: BinaryOpKind
+    Union: BinaryOpKind
+    BitwiseAnd: BinaryOpKind
+    BitwiseOr: BinaryOpKind
+    BitwiseXor: BinaryOpKind
+    NotEqual: BinaryOpKind
+    HeterogeneousEqual: BinaryOpKind
+    HeterogeneousNotEqual: BinaryOpKind
+    LazyAnd: BinaryOpKind
+    LazyOr: BinaryOpKind
+    All: BinaryOpKind
+    Any: BinaryOpKind
+    Get: BinaryOpKind
+    Ffi: BinaryOpKind
+    TryOr: BinaryOpKind
+
+# Kind of trusted scope, as used in `BlockLimits.allowed_trusting_scopes`
+@final
+class ScopeKind:
+    Authority: ScopeKind
+    Previous: ScopeKind
+    Ed25519PublicKey: ScopeKind
+    Secp256r1PublicKey: ScopeKind
+
+# The features allowed within a single block of a token
+#
+# Sets are optional: `None` means that any valid element is allowed.
+@final
+class BlockLimits:
+    allow_closures: bool
+    max_block_size: int
+    max_facts: int
+    max_rules: int
+    max_checks: int
+    max_symbols_per_block: int
+    max_public_keys_per_block: int
+    max_context_length: int
+    max_queries_per_check: int
+    max_predicates_per_body: int
+    max_expressions_per_body: int
+    max_ops_per_expression: int
+    max_terms_per_predicate: int
+    max_name_length: int
+    max_bytes_length: int
+    max_string_length: int
+    max_set_length: int
+    max_array_length: int
+    max_map_length: int
+    allowed_check_kinds: Optional[Set[CheckKind]]
+    allowed_term_types: Optional[Set[TermType]]
+    allowed_map_key_types: Optional[Set[MapKeyType]]
+    allowed_unary_ops: Optional[Set[UnaryOpKind]]
+    allowed_binary_ops: Optional[Set[BinaryOpKind]]
+    allowed_trusting_scopes: Optional[Set[ScopeKind]]
+    allowed_unary_external_functions: Optional[Set[str]]
+    allowed_binary_external_functions: Optional[Set[str]]
+
+    # Limits which allow all features
+    #
+    # :return: the limits
+    # :rtype: BlockLimits
+    @staticmethod
+    def allow_everything() -> BlockLimits: ...
+
+    # Limits which allow no features
+    #
+    # :return: the limits
+    # :rtype: BlockLimits
+    @staticmethod
+    def allow_nothing() -> BlockLimits: ...
+
+# Restrictions on the features a token may contain, enforced while it is deserialized
+#
+# Sets are optional: `None` means that any valid element is allowed.
+@final
+class DeserializationLimits:
+    allow_attenuations_with_external_signatures: bool
+    allow_attenuations_without_external_signatures: bool
+    allow_sealed_tokens: bool
+    allow_unsealed_tokens: bool
+    max_token_size: int
+    max_blocks: int
+    min_signature_version: int
+    allowed_internal_signing_algorithms: Optional[Set[Algorithm]]
+    allowed_external_signing_algorithms: Optional[Set[Algorithm]]
+    authority: BlockLimits
+    attenuations: BlockLimits
+
+    # Limits which allow all features
+    #
+    # :return: the limits
+    # :rtype: DeserializationLimits
+    @staticmethod
+    def allow_everything() -> DeserializationLimits: ...
+
+    # Limits which allow no features
+    #
+    # :return: the limits
+    # :rtype: DeserializationLimits
+    @staticmethod
+    def allow_nothing() -> DeserializationLimits: ...

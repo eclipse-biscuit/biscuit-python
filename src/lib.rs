@@ -7,6 +7,7 @@
 #![allow(clippy::borrow_deref_ref)]
 #![allow(unexpected_cfgs)]
 #![allow(clippy::useless_conversion)]
+#![allow(clippy::clone_on_copy)]
 use ::biscuit_auth::builder::MapKey;
 use ::biscuit_auth::datalog::ExternFunc;
 use ::biscuit_auth::AuthorizerBuilder;
@@ -34,6 +35,9 @@ use pyo3::IntoPyObjectExt;
 
 use pyo3::create_exception;
 
+mod limits;
+use limits::*;
+
 create_exception!(biscuit_auth, DataLogError, pyo3::exceptions::PyException);
 create_exception!(
     biscuit_auth,
@@ -60,8 +64,8 @@ create_exception!(
     BiscuitBlockError,
     pyo3::exceptions::PyException
 );
-#[pyclass(eq, eq_int, name = "Algorithm", from_py_object)]
-#[derive(PartialEq, Eq, Clone, Copy)]
+#[pyclass(eq, eq_int, hash, frozen, name = "Algorithm", from_py_object)]
+#[derive(PartialEq, Eq, Hash, Clone, Copy)]
 pub enum PyAlgorithm {
     Ed25519,
     Secp256r1,
@@ -301,6 +305,15 @@ impl PyBiscuitBuilder {
     }
 }
 
+fn to_rust_limits(
+    py: Python<'_>,
+    limits: Option<&PyDeserializationLimits>,
+) -> ::biscuit_auth::DeserializationLimits {
+    limits
+        .map(|limits| limits.to_rust(py))
+        .unwrap_or_else(::biscuit_auth::DeserializationLimits::allow_everything)
+}
+
 /// Representation of a biscuit token that has been parsed and cryptographically verified.
 #[pyclass(name = "Biscuit")]
 pub struct PyBiscuit(Biscuit);
@@ -324,11 +337,21 @@ impl PyBiscuit {
     /// :type data: bytes
     /// :param root: either a public key or a function taking an integer (or `None`) and returning an public key
     /// :type root: function,PublicKey
+    /// :param limits: restrictions on the features the token may contain
+    /// :type limits: DeserializationLimits, optional
     /// :return: the parsed and verified biscuit
     /// :rtype: Biscuit
     #[classmethod]
-    pub fn from_bytes(_: &Bound<PyType>, data: &[u8], root: Py<PyAny>) -> PyResult<PyBiscuit> {
-        match Biscuit::from(data, PyKeyProvider { py_value: root }) {
+    #[pyo3(signature = (data, root, limits=None))]
+    pub fn from_bytes(
+        _: &Bound<PyType>,
+        py: Python<'_>,
+        data: &[u8],
+        root: Py<PyAny>,
+        limits: Option<&PyDeserializationLimits>,
+    ) -> PyResult<PyBiscuit> {
+        let limits = to_rust_limits(py, limits);
+        match Biscuit::from_with_limits(data, PyKeyProvider { py_value: root }, &limits) {
             Ok(biscuit) => Ok(PyBiscuit(biscuit)),
             Err(error) => Err(BiscuitValidationError::new_err(error.to_string())),
         }
@@ -342,11 +365,21 @@ impl PyBiscuit {
     /// :type data: str
     /// :param root: either a public key or a function taking an integer (or `None`) and returning an public key
     /// :type root: function,PublicKey
+    /// :param limits: restrictions on the features the token may contain
+    /// :type limits: DeserializationLimits, optional
     /// :return: the parsed and verified biscuit
     /// :rtype: Biscuit
     #[classmethod]
-    pub fn from_base64(_: &Bound<PyType>, data: &str, root: Py<PyAny>) -> PyResult<PyBiscuit> {
-        match Biscuit::from_base64(data, PyKeyProvider { py_value: root }) {
+    #[pyo3(signature = (data, root, limits=None))]
+    pub fn from_base64(
+        _: &Bound<PyType>,
+        py: Python<'_>,
+        data: &str,
+        root: Py<PyAny>,
+        limits: Option<&PyDeserializationLimits>,
+    ) -> PyResult<PyBiscuit> {
+        let limits = to_rust_limits(py, limits);
+        match Biscuit::from_base64_with_limits(data, PyKeyProvider { py_value: root }, &limits) {
             Ok(biscuit) => Ok(PyBiscuit(biscuit)),
             Err(error) => Err(BiscuitValidationError::new_err(error.to_string())),
         }
@@ -1628,17 +1661,51 @@ pub struct PyUnverifiedBiscuit(UnverifiedBiscuit);
 
 #[pymethods]
 impl PyUnverifiedBiscuit {
+    /// Deserializes a token from raw data
+    ///
+    /// The signature will NOT be checked
+    ///
+    /// :param data: raw biscuit bytes
+    /// :type data: bytes
+    /// :param limits: restrictions on the features the token may contain
+    /// :type limits: DeserializationLimits, optional
+    /// :return: the parsed, unverified biscuit
+    /// :rtype: UnverifiedBiscuit
+    #[classmethod]
+    #[pyo3(signature = (data, limits=None))]
+    pub fn from_bytes(
+        _: &Bound<PyType>,
+        py: Python<'_>,
+        data: &[u8],
+        limits: Option<&PyDeserializationLimits>,
+    ) -> PyResult<PyUnverifiedBiscuit> {
+        let limits = to_rust_limits(py, limits);
+        match UnverifiedBiscuit::from_with_limits(data, &limits) {
+            Ok(biscuit) => Ok(PyUnverifiedBiscuit(biscuit)),
+            Err(error) => Err(BiscuitValidationError::new_err(error.to_string())),
+        }
+    }
+
     /// Deserializes a token from URL safe base 64 data
     ///
     /// The signature will NOT be checked
     ///
     /// :param data: a (url-safe) base64-encoded string
     /// :type data: str
+    /// :param limits: restrictions on the features the token may contain
+    /// :type limits: DeserializationLimits, optional
     /// :return: the parsed, unverified biscuit
     /// :rtype: UnverifiedBiscuit
     #[classmethod]
-    pub fn from_base64(_: &Bound<PyType>, data: &str) -> PyResult<PyUnverifiedBiscuit> {
-        match UnverifiedBiscuit::from_base64(data) {
+    #[pyo3(signature = (data, limits=None))]
+    pub fn from_base64(
+        _: &Bound<PyType>,
+        py: Python<'_>,
+        data: &str,
+        limits: Option<&PyDeserializationLimits>,
+    ) -> PyResult<PyUnverifiedBiscuit> {
+        let limits = to_rust_limits(py, limits);
+        match UnverifiedBiscuit::from_base64_with_limits(data, &limits) {
             Ok(biscuit) => Ok(PyUnverifiedBiscuit(biscuit)),
             Err(error) => Err(BiscuitValidationError::new_err(error.to_string())),
         }
@@ -1724,6 +1791,14 @@ pub fn biscuit_auth(py: Python, m: &Bound<PyModule>) -> PyResult<()> {
     m.add_class::<PyAlgorithm>()?;
     m.add_class::<PyThirdPartyRequest>()?;
     m.add_class::<PyThirdPartyBlock>()?;
+    m.add_class::<PyDeserializationLimits>()?;
+    m.add_class::<PyBlockLimits>()?;
+    m.add_class::<PyCheckKind>()?;
+    m.add_class::<PyTermType>()?;
+    m.add_class::<PyMapKeyType>()?;
+    m.add_class::<PyUnaryOpKind>()?;
+    m.add_class::<PyBinaryOpKind>()?;
+    m.add_class::<PyScopeKind>()?;
 
     m.add("DataLogError", py.get_type::<DataLogError>())?;
     m.add("AuthorizationError", py.get_type::<AuthorizationError>())?;

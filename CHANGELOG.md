@@ -3,6 +3,9 @@
 - biscuit-rust 7.0.0
 - support for configurable step limits
 - `AuthorizerLimits` is now exported from the module
+- support for deserialization limits: `Biscuit.from_bytes`, `Biscuit.from_base64` and `UnverifiedBiscuit.from_base64` take an optional `DeserializationLimits` argument
+- `UnverifiedBiscuit.from_bytes`
+- `Algorithm` is hashable
 - BREAKING: `KeyPair` is removed, use `PrivateKey` directly instead
 
 # 0.4.0
