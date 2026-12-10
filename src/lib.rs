@@ -69,6 +69,7 @@ create_exception!(
 pub enum PyAlgorithm {
     Ed25519,
     Secp256r1,
+    Secp384r1,
 }
 
 impl TryFrom<builder::Algorithm> for PyAlgorithm {
@@ -78,6 +79,7 @@ impl TryFrom<builder::Algorithm> for PyAlgorithm {
         match value {
             builder::Algorithm::Ed25519 => Ok(Self::Ed25519),
             builder::Algorithm::Secp256r1 => Ok(Self::Secp256r1),
+            builder::Algorithm::Secp384r1 => Ok(Self::Secp384r1),
             _ => Err(PyValueError::new_err(format!(
                 "unsupported algorithm: {value:?}"
             ))),
@@ -89,6 +91,7 @@ impl From<PyAlgorithm> for builder::Algorithm {
         match value {
             PyAlgorithm::Ed25519 => Self::Ed25519,
             PyAlgorithm::Secp256r1 => Self::Secp256r1,
+            PyAlgorithm::Secp384r1 => Self::Secp384r1,
         }
     }
 }

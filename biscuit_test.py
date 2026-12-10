@@ -386,6 +386,22 @@ def test_private_keys():
     with pytest.raises(ValueError):
         PrivateKey.from_bytes(b"1230fw9ia3", Algorithm.Ed25519)
 
+def test_secp384r1_keys():
+    private_key = PrivateKey("secp384r1-private/56db210dd85f44e13cca5988507bc024e5d7ad301158e063cde0436ac4285a1895ef3cffb73f3f871193540c2abef26d")
+    public_key = PublicKey("secp384r1/03c6d60b6d2f5dfcf0573e7755d52de4c47ac777b1a001630b44523c1e47afb73a43634167779bf08f04fc581ab251c870")
+    assert repr(private_key.public_key) == repr(public_key)
+    assert repr(PrivateKey.from_bytes(bytes(private_key.to_bytes()), Algorithm.Secp384r1)) == repr(private_key)
+    assert repr(PublicKey.from_bytes(bytes(public_key.to_bytes()), Algorithm.Secp384r1)) == repr(public_key)
+
+    token = BiscuitBuilder('user("1234")').build(private_key).to_base64()
+    authorizer = AuthorizerBuilder('allow if user("1234")').build(Biscuit.from_base64(token, public_key))
+    assert authorizer.authorize() == 0
+
+    limits = DeserializationLimits.allow_everything()
+    limits.allowed_internal_signing_algorithms = {Algorithm.Ed25519}
+    with pytest.raises(BiscuitValidationError):
+        Biscuit.from_base64(token, public_key, limits)
+
 
 def test_biscuit_inspection():
     private_key = PrivateKey.random()

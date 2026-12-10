@@ -82,6 +82,7 @@ ExternFunc: TypeAlias = Union[Callable[[Term], Term], Callable[[Term, Term], Ter
 class Algorithm:
     Ed25519: Algorithm
     Secp256r1: Algorithm
+    Secp384r1: Algorithm
 
 @final
 class BiscuitBuilder:
@@ -874,6 +875,7 @@ class ScopeKind:
     Previous: ScopeKind
     Ed25519PublicKey: ScopeKind
     Secp256r1PublicKey: ScopeKind
+    Secp384r1PublicKey: ScopeKind
 
 # The features allowed within a single block of a token
 #

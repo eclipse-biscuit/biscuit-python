@@ -6,6 +6,7 @@
 - support for deserialization limits: `Biscuit.from_bytes`, `Biscuit.from_base64` and `UnverifiedBiscuit.from_base64` take an optional `DeserializationLimits` argument
 - `UnverifiedBiscuit.from_bytes`
 - `Algorithm` is hashable
+- support for secp384r1 keys: `Algorithm.Secp384r1` and `ScopeKind.Secp384r1PublicKey`
 - BREAKING: `KeyPair` is removed, use `PrivateKey` directly instead
 
 # 0.4.0

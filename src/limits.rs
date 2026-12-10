@@ -437,4 +437,5 @@ py_enum!(
     Previous => limits::ScopeKind::Previous,
     Ed25519PublicKey => limits::ScopeKind::PublicKey(limits::Algorithm::Ed25519),
     Secp256r1PublicKey => limits::ScopeKind::PublicKey(limits::Algorithm::Secp256r1),
+    Secp384r1PublicKey => limits::ScopeKind::PublicKey(limits::Algorithm::Secp384r1),
 });
