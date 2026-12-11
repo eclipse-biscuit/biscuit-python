@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from biscuit_auth import Algorithm, Authorizer, AuthorizerBuilder, Biscuit, BiscuitBuilder, BlockBuilder, Check, Fact, Policy, PrivateKey, PublicKey, Rule, UnverifiedBiscuit
+from biscuit_auth import Algorithm, Authorizer, AuthorizerBuilder, BinaryOpKind, Biscuit, BiscuitBuilder, BiscuitValidationError, BlockBuilder, BlockLimits, Check, CheckKind, DeserializationLimits, Fact, MapKeyType, Policy, PrivateKey, PublicKey, Rule, ScopeKind, TermType, UnaryOpKind, UnverifiedBiscuit
 
 def test_fact():
     fact = Fact('fact(1, true, "", "Test", hex:aabbcc, 2023-04-29T01:00:00Z)')
@@ -386,6 +386,22 @@ def test_private_keys():
     with pytest.raises(ValueError):
         PrivateKey.from_bytes(b"1230fw9ia3", Algorithm.Ed25519)
 
+def test_secp384r1_keys():
+    private_key = PrivateKey("secp384r1-private/56db210dd85f44e13cca5988507bc024e5d7ad301158e063cde0436ac4285a1895ef3cffb73f3f871193540c2abef26d")
+    public_key = PublicKey("secp384r1/03c6d60b6d2f5dfcf0573e7755d52de4c47ac777b1a001630b44523c1e47afb73a43634167779bf08f04fc581ab251c870")
+    assert repr(private_key.public_key) == repr(public_key)
+    assert repr(PrivateKey.from_bytes(bytes(private_key.to_bytes()), Algorithm.Secp384r1)) == repr(private_key)
+    assert repr(PublicKey.from_bytes(bytes(public_key.to_bytes()), Algorithm.Secp384r1)) == repr(public_key)
+
+    token = BiscuitBuilder('user("1234")').build(private_key).to_base64()
+    authorizer = AuthorizerBuilder('allow if user("1234")').build(Biscuit.from_base64(token, public_key))
+    assert authorizer.authorize() == 0
+
+    limits = DeserializationLimits.allow_everything()
+    limits.allowed_internal_signing_algorithms = {Algorithm.Ed25519}
+    with pytest.raises(BiscuitValidationError):
+        Biscuit.from_base64(token, public_key, limits)
+
 
 def test_biscuit_inspection():
     private_key = PrivateKey.random()
@@ -514,3 +530,77 @@ def test_read_third_party_facts():
     facts = authorizer.query(rule)
 
     assert facts[0].terms[0] == "56"
+
+def test_deserialization_limits():
+    root = PrivateKey.random()
+    token = BiscuitBuilder('user("1234"); right("read"); right("write");').build(root)
+    token = token.append(BlockBuilder("check if user($u)"))
+    data = token.to_bytes()
+    b64 = token.to_base64()
+
+    assert Biscuit.from_bytes(data, root.public_key, DeserializationLimits.allow_everything()).block_count() == 2
+
+    limits = DeserializationLimits.allow_everything()
+    limits.max_blocks = 1
+    with pytest.raises(BiscuitValidationError, match="too many blocks"):
+        Biscuit.from_bytes(data, root.public_key, limits)
+    with pytest.raises(BiscuitValidationError, match="too many blocks"):
+        Biscuit.from_base64(b64, root.public_key, limits=limits)
+    with pytest.raises(BiscuitValidationError, match="too many blocks"):
+        Biscuit.from_base64(b64, lambda kid: root.public_key, limits)
+    with pytest.raises(BiscuitValidationError, match="too many blocks"):
+        UnverifiedBiscuit.from_base64(b64, limits)
+    with pytest.raises(BiscuitValidationError, match="too many blocks"):
+        UnverifiedBiscuit.from_bytes(data, limits)
+
+    limits = DeserializationLimits.allow_everything()
+    limits.authority.max_facts = 2
+    with pytest.raises(BiscuitValidationError, match="block 0 .* too many facts"):
+        Biscuit.from_bytes(data, root.public_key, limits)
+
+    limits = DeserializationLimits.allow_everything()
+    limits.attenuations.allowed_check_kinds = {CheckKind.All}
+    with pytest.raises(BiscuitValidationError, match="block 1 .* check kind is not allowed"):
+        Biscuit.from_bytes(data, root.public_key, limits)
+
+    limits = DeserializationLimits.allow_everything()
+    limits.allowed_internal_signing_algorithms = {Algorithm.Secp256r1}
+    with pytest.raises(BiscuitValidationError):
+        Biscuit.from_bytes(data, root.public_key, limits)
+
+    assert DeserializationLimits.allow_nothing().authority.allowed_term_types == set()
+    assert DeserializationLimits.allow_everything().authority.allowed_term_types is None
+
+def test_block_limits():
+    root = PrivateKey.random()
+    external = PrivateKey.random()
+    token = BiscuitBuilder("""
+      data({1, 2});
+      map({"a": 1});
+      check if data($d), $d.length() > 1;
+      check if group("admin") trusting {external};
+    """, None, { 'external': external.public_key }).build(root)
+    data = token.to_bytes()
+
+    cases = [
+        ("allowed_term_types", {TermType.Integer, TermType.String, TermType.Map}, "term type"),
+        ("allowed_map_key_types", {MapKeyType.Integer}, "map key type"),
+        ("allowed_unary_ops", {UnaryOpKind.Negate}, "unary operation"),
+        ("allowed_binary_ops", {BinaryOpKind.LessThan}, "binary operation"),
+        ("allowed_trusting_scopes", {ScopeKind.Authority}, "trusted scope"),
+    ]
+    for (field, value, message) in cases:
+        limits = DeserializationLimits.allow_everything()
+        setattr(limits.authority, field, value)
+        with pytest.raises(BiscuitValidationError, match=message):
+            Biscuit.from_bytes(data, root.public_key, limits)
+
+    authority = BlockLimits.allow_everything()
+    authority.allowed_term_types = {TermType.Integer, TermType.String, TermType.Set, TermType.Map}
+    authority.allowed_map_key_types = {MapKeyType.String}
+    authority.allowed_unary_ops = {UnaryOpKind.Length}
+    authority.allowed_binary_ops = {BinaryOpKind.GreaterThan}
+    authority.allowed_trusting_scopes = {ScopeKind.Ed25519PublicKey}
+    limits = DeserializationLimits.allow_everything()
+    limits.authority = authority
+    assert Biscuit.from_bytes(data, root.public_key, limits).block_count() == 1
