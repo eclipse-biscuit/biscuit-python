@@ -98,6 +98,25 @@ An unverified token can be verified and turned into a regular token
 
 >>> token = utoken.verify(public_key_fn)
 
+Restrict the features accepted in a token
+-----------------------------------------
+
+Deserialization limits reject tokens that use features the verifying party does not expect, before any datalog is evaluated. Settings that apply to the whole token are attributes of `DeserializationLimits`, settings that apply within each block are part of its `authority` and `attenuations` `BlockLimits`.
+
+>>> from biscuit_auth import BiscuitValidationError, CheckKind, DeserializationLimits
+>>> limits = DeserializationLimits.allow_everything()
+>>> limits.max_blocks = 2
+>>> limits.attenuations.allowed_check_kinds = {CheckKind.One}
+>>> token = Biscuit.from_base64(attenuated_token.to_base64(), public_key_fn, limits)
+>>> limits.max_blocks = 1
+>>> try:
+...   Biscuit.from_base64(attenuated_token.to_base64(), public_key_fn, limits)
+... except BiscuitValidationError as e:
+...   print(e)
+error deserializing or verifying the token: the token exceeds the deserialization limits: the token contains too many blocks
+
+The same limits can be passed to `Biscuit.from_bytes`, `UnverifiedBiscuit.from_base64` and `UnverifiedBiscuit.from_bytes`.
+
 Query an authorizer
 -------------------
 
