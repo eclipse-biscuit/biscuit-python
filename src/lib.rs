@@ -407,6 +407,14 @@ impl PyBiscuit {
         self.0.to_base64().unwrap()
     }
 
+    /// Returns the root key identifier for this `Biscuit` (or `None` if there is none)
+    ///
+    /// :return: the root key identifier
+    /// :rtype: int
+    pub fn root_key_id(&self) -> Option<u32> {
+        self.0.root_key_id()
+    }
+
     /// Returns the number of blocks in the token
     ///
     /// :return: the number of blocks
@@ -436,6 +444,17 @@ impl PyBiscuit {
     pub fn append(&self, block: &PyBlockBuilder) -> PyResult<PyBiscuit> {
         self.0
             .append(block.0.clone().expect("builder already consumed"))
+            .map_err(|e| BiscuitBuildError::new_err(e.to_string()))
+            .map(PyBiscuit)
+    }
+
+    /// Seals the token, preventing further attenuation
+    ///
+    /// :return: the sealed biscuit
+    /// :rtype: Biscuit
+    pub fn seal(&self) -> PyResult<PyBiscuit> {
+        self.0
+            .seal()
             .map_err(|e| BiscuitBuildError::new_err(e.to_string()))
             .map(PyBiscuit)
     }
@@ -485,7 +504,7 @@ impl PyBiscuit {
     /// :param index: the block index
     /// :type index: int
     /// :return: the public key if it exists
-    /// :rtype: str | None
+    /// :rtype: PublicKey | None
     pub fn block_external_key(&self, index: usize) -> PyResult<Option<PyPublicKey>> {
         let opt_key = self
             .0
@@ -493,6 +512,17 @@ impl PyBiscuit {
             .map_err(|e| BiscuitBlockError::new_err(e.to_string()))?;
 
         Ok(opt_key.map(PyPublicKey))
+    }
+
+    /// The external keys of the token's blocks, in order (`None` for blocks that are not
+    /// third-party blocks)
+    #[getter]
+    pub fn external_public_keys(&self) -> Vec<Option<PyPublicKey>> {
+        self.0
+            .external_public_keys()
+            .into_iter()
+            .map(|k| k.map(PyPublicKey))
+            .collect()
     }
 
     fn __repr__(&self) -> String {

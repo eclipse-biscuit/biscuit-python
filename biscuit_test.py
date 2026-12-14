@@ -541,6 +541,24 @@ def test_extern_func():
     policy = authorizer.build_unauthenticated().authorize()
     assert policy == 0
 
+def test_seal_and_root_key_id():
+    root = PrivateKey.random()
+    builder = BiscuitBuilder("user(\"1234\")")
+    builder.set_root_key_id(12)
+    token = builder.build(root).append(BlockBuilder("check if true"))
+    assert token.root_key_id() == 12
+    assert BiscuitBuilder("user(\"1234\")").build(root).root_key_id() is None
+
+    sealed = token.seal()
+    assert sealed.block_count() == 2
+    with pytest.raises(BiscuitBuildError):
+        sealed.append(BlockBuilder("check if true"))
+    with pytest.raises(BiscuitBuildError):
+        sealed.seal()
+
+    parsed = Biscuit.from_base64(sealed.to_base64(), lambda kid: root.public_key)
+    assert AuthorizerBuilder("allow if user(\"1234\")").build(parsed).authorize() == 0
+
 def test_append_third_party():
     root_private_key = PrivateKey.random()
     biscuit_builder = BiscuitBuilder("user({id})", { 'id': "1234" })
@@ -553,6 +571,7 @@ def test_append_third_party():
     biscuit_with_third_party_block = biscuit.append_third_party(third_party_private_key.public_key, third_party_block)
 
     assert repr(biscuit_with_third_party_block.block_external_key(1)) == repr(third_party_private_key.public_key)
+    assert [repr(k) if k else None for k in biscuit_with_third_party_block.external_public_keys] == [None, repr(third_party_private_key.public_key)]
 
 def test_third_party_serialization():
     root_private_key = PrivateKey.random()

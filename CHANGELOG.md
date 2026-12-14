@@ -11,6 +11,7 @@
 - `ThirdPartyRequest` and `ThirdPartyBlock` can be serialized and deserialized with `to_bytes`, `to_base64`, `from_bytes` and `from_base64`
 - `ThirdPartyRequest.create_block` no longer consumes the request
 - `UnverifiedBiscuit` can be serialized (`to_bytes`, `to_base64`) and sealed, supports third-party blocks (`third_party_request`, `append_third_party`) and exposes `block_external_key` and `external_public_keys`
+- `Biscuit.seal`, `Biscuit.root_key_id` and `Biscuit.external_public_keys`
 
 # 0.4.0
 

@@ -218,6 +218,12 @@ class Biscuit:
     # :rtype: str
     def to_base64(self) -> str: ...
 
+    # Returns the root key identifier for this `Biscuit` (or `None` if there is none)
+    #
+    # :return: the root key identifier
+    # :rtype: int
+    def root_key_id(self) -> Optional[int]: ...
+
     # Returns the number of blocks in the token
     #
     # :return: the number of blocks
@@ -239,6 +245,12 @@ class Biscuit:
     # :return: the attenuated biscuit
     # :rtype: Biscuit
     def append(self, block: BlockBuilder) -> Biscuit: ...
+
+    # Seals the token, preventing further attenuation
+    #
+    # :return: the sealed biscuit
+    # :rtype: Biscuit
+    def seal(self) -> Biscuit: ...
 
     # Create a new `Biscuit` by appending a third-party attenuation block
     #
@@ -271,6 +283,11 @@ class Biscuit:
     # :return: the public key if it exists
     # :rtype: PublicKey | None
     def block_external_key(self, index: int) -> Optional[PublicKey]: ...
+
+    # The external keys of the token's blocks, in order (`None` for blocks that are not
+    # third-party blocks)
+    @property
+    def external_public_keys(self) -> List[Optional[PublicKey]]: ...
 
 # Runtime limits of the authorizer
 @final
