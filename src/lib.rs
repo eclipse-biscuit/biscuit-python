@@ -1371,6 +1371,12 @@ impl PyPublicKey {
             Err(error) => Err(PyValueError::new_err(error.to_string())),
         }
     }
+
+    /// The key's signature algorithm
+    #[getter]
+    pub fn algorithm(&self) -> PyResult<PyAlgorithm> {
+        self.0.algorithm().try_into()
+    }
 }
 
 /// ed25519 private key
@@ -1484,6 +1490,12 @@ impl PyPrivateKey {
     #[getter]
     pub fn public_key(&self) -> PyPublicKey {
         PyPublicKey(self.0.public())
+    }
+
+    /// The key's signature algorithm
+    #[getter]
+    pub fn algorithm(&self) -> PyResult<PyAlgorithm> {
+        self.0.algorithm().try_into()
     }
 }
 

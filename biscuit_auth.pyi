@@ -604,6 +604,10 @@ class PublicKey:
     @classmethod
     def from_pem(cls, pem: str) -> PublicKey: ...
 
+    # The key's signature algorithm
+    @property
+    def algorithm(self) -> Algorithm: ...
+
 # private key
 @final
 class PrivateKey:
@@ -669,6 +673,10 @@ class PrivateKey:
     # The public key part
     @property
     def public_key(self) -> PublicKey: ...
+
+    # The key's signature algorithm
+    @property
+    def algorithm(self) -> Algorithm: ...
 
 # A single datalog Fact
 #

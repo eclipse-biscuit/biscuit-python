@@ -529,6 +529,8 @@ def test_keys_to_der_and_pem():
         PrivateKey.from_bytes(bytes([1] * 32), Algorithm.Secp256r1),
         PrivateKey.from_bytes(bytes([1] * 48), Algorithm.Secp384r1),
     ]
+    assert [k.algorithm for k in keys] == [Algorithm.Ed25519, Algorithm.Secp256r1, Algorithm.Secp384r1]
+    assert [k.public_key.algorithm for k in keys] == [Algorithm.Ed25519, Algorithm.Secp256r1, Algorithm.Secp384r1]
     for private_key in keys:
         public_key = private_key.public_key
 
