@@ -778,6 +778,36 @@ class UnverifiedBiscuit:
 # Third party block request
 @final
 class ThirdPartyRequest:
+    # Deserializes a third-party request from raw bytes
+    #
+    # :param data: raw request bytes
+    # :type data: bytes
+    # :return: the third-party request
+    # :rtype: ThirdPartyRequest
+    @classmethod
+    def from_bytes(cls, data: bytes) -> ThirdPartyRequest: ...
+
+    # Deserializes a third-party request from URL safe base 64 data
+    #
+    # :param data: a (url-safe) base64-encoded string
+    # :type data: str
+    # :return: the third-party request
+    # :rtype: ThirdPartyRequest
+    @classmethod
+    def from_base64(cls, data: str) -> ThirdPartyRequest: ...
+
+    # Serializes to raw bytes
+    #
+    # :return: the serialized request
+    # :rtype: list
+    def to_bytes(self) -> bytes: ...
+
+    # Serializes to URL safe base 64 data
+    #
+    # :return: the serialized request
+    # :rtype: str
+    def to_base64(self) -> str: ...
+
     # Create a third-party block
     #
     # :param private_key: the third-party's private key used to sign the block
@@ -786,8 +816,6 @@ class ThirdPartyRequest:
     # :type block: BlockBuilder
     # :return: a signed block that can be appended to a Biscuit
     # :rtype: ThirdPartyBlock
-    #
-    # :note: this method consumes the `ThirdPartyRequest` object.
     def create_block(
         self,
         private_key: PrivateKey,
@@ -797,7 +825,39 @@ class ThirdPartyRequest:
 # Third party block contents
 @final
 class ThirdPartyBlock:
-    pass
+    # Deserializes a third-party block from raw bytes
+    #
+    # The block's signature is checked when it is appended to a token
+    #
+    # :param data: raw block bytes
+    # :type data: bytes
+    # :return: the third-party block
+    # :rtype: ThirdPartyBlock
+    @classmethod
+    def from_bytes(cls, data: bytes) -> ThirdPartyBlock: ...
+
+    # Deserializes a third-party block from URL safe base 64 data
+    #
+    # The block's signature is checked when it is appended to a token
+    #
+    # :param data: a (url-safe) base64-encoded string
+    # :type data: str
+    # :return: the third-party block
+    # :rtype: ThirdPartyBlock
+    @classmethod
+    def from_base64(cls, data: str) -> ThirdPartyBlock: ...
+
+    # Serializes to raw bytes
+    #
+    # :return: the serialized block
+    # :rtype: list
+    def to_bytes(self) -> bytes: ...
+
+    # Serializes to URL safe base 64 data
+    #
+    # :return: the serialized block
+    # :rtype: str
+    def to_base64(self) -> str: ...
 
 # Kind of a datalog check, as used in `BlockLimits.allowed_check_kinds`
 @final

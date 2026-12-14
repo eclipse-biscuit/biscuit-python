@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from biscuit_auth import Algorithm, Authorizer, AuthorizerBuilder, BinaryOpKind, Biscuit, BiscuitBuilder, BiscuitValidationError, BlockBuilder, BlockLimits, Check, CheckKind, DeserializationLimits, Fact, MapKeyType, Policy, PrivateKey, PublicKey, Rule, ScopeKind, TermType, UnaryOpKind, UnverifiedBiscuit
+from biscuit_auth import Algorithm, Authorizer, AuthorizerBuilder, BinaryOpKind, Biscuit, BiscuitBuilder, BiscuitValidationError, BlockBuilder, BlockLimits, Check, CheckKind, DeserializationLimits, Fact, MapKeyType, Policy, PrivateKey, PublicKey, Rule, ScopeKind, TermType, ThirdPartyBlock, ThirdPartyRequest, UnaryOpKind, UnverifiedBiscuit
 
 def test_fact():
     fact = Fact('fact(1, true, "", "Test", hex:aabbcc, 2023-04-29T01:00:00Z)')
@@ -512,6 +512,28 @@ def test_append_third_party():
     biscuit_with_third_party_block = biscuit.append_third_party(third_party_private_key.public_key, third_party_block)
 
     assert repr(biscuit_with_third_party_block.block_external_key(1)) == repr(third_party_private_key.public_key)
+
+def test_third_party_serialization():
+    root_private_key = PrivateKey.random()
+    biscuit = BiscuitBuilder("user({id})", { 'id': "1234" }).build(root_private_key)
+
+    third_party_private_key = PrivateKey.random()
+    request = ThirdPartyRequest.from_base64(biscuit.third_party_request().to_base64())
+    assert ThirdPartyRequest.from_bytes(request.to_bytes()).to_base64() == request.to_base64()
+
+    request.create_block(third_party_private_key, BlockBuilder("external_fact(\"56\")"))
+    third_party_block = request.create_block(third_party_private_key, BlockBuilder("external_fact(\"56\")"))
+    serialized_block = third_party_block.to_base64()
+    assert ThirdPartyBlock.from_bytes(third_party_block.to_bytes()).to_base64() == serialized_block
+
+    biscuit_with_third_party_block = biscuit.append_third_party(
+        third_party_private_key.public_key,
+        ThirdPartyBlock.from_base64(serialized_block),
+    )
+    assert repr(biscuit_with_third_party_block.block_external_key(1)) == repr(third_party_private_key.public_key)
+
+    with pytest.raises(BiscuitValidationError):
+        ThirdPartyBlock.from_base64("not a block")
 
 def test_read_third_party_facts():
     root_private_key = PrivateKey.random()

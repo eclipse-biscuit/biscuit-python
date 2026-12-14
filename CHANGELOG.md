@@ -8,6 +8,8 @@
 - `Algorithm` is hashable
 - support for secp384r1 keys: `Algorithm.Secp384r1` and `ScopeKind.Secp384r1PublicKey`
 - BREAKING: `KeyPair` is removed, use `PrivateKey` directly instead
+- `ThirdPartyRequest` and `ThirdPartyBlock` can be serialized and deserialized with `to_bytes`, `to_base64`, `from_bytes` and `from_base64`
+- `ThirdPartyRequest.create_block` no longer consumes the request
 
 # 0.4.0
 

@@ -142,3 +142,16 @@ Third-party blocks
 >>> new_block = BlockBuilder("external(true)")
 >>> third_party_block = third_party_request.create_block(external_private_key, new_block)
 >>> new_biscuit = token.append_third_party(external_private_key.public_key, third_party_block)
+
+Third-party requests and blocks can be serialized, to be exchanged between the token holder and the third-party service:
+
+>>> from biscuit_auth import ThirdPartyBlock, ThirdPartyRequest
+>>> serialized_request = token.third_party_request().to_base64()
+>>> # this happens in the third-party service
+>>> third_party_request = ThirdPartyRequest.from_base64(serialized_request)
+>>> new_block = BlockBuilder("external(true)")
+>>> serialized_block = third_party_request.create_block(external_private_key, new_block).to_base64()
+>>> # back to the token holder
+>>> third_party_block = ThirdPartyBlock.from_base64(serialized_block)
+>>> new_biscuit = token.append_third_party(external_private_key.public_key, third_party_block)
+

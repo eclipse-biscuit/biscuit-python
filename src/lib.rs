@@ -467,7 +467,7 @@ impl PyBiscuit {
         self.0
             .third_party_request()
             .map_err(|e| BiscuitBuildError::new_err(e.to_string()))
-            .map(|request| PyThirdPartyRequest(Some(request)))
+            .map(PyThirdPartyRequest)
     }
 
     /// The revocation ids of the token, encoded as hexadecimal strings
@@ -1112,10 +1112,56 @@ impl PyBlockBuilder {
 
 /// Third party block request
 #[pyclass(name = "ThirdPartyRequest")]
-pub struct PyThirdPartyRequest(Option<ThirdPartyRequest>);
+pub struct PyThirdPartyRequest(ThirdPartyRequest);
 
 #[pymethods]
 impl PyThirdPartyRequest {
+    /// Deserializes a third-party request from raw bytes
+    ///
+    /// :param data: raw request bytes
+    /// :type data: bytes
+    /// :return: the third-party request
+    /// :rtype: ThirdPartyRequest
+    #[classmethod]
+    pub fn from_bytes(_: &Bound<PyType>, data: &[u8]) -> PyResult<PyThirdPartyRequest> {
+        ThirdPartyRequest::deserialize(data)
+            .map(PyThirdPartyRequest)
+            .map_err(|e| BiscuitValidationError::new_err(e.to_string()))
+    }
+
+    /// Deserializes a third-party request from URL safe base 64 data
+    ///
+    /// :param data: a (url-safe) base64-encoded string
+    /// :type data: str
+    /// :return: the third-party request
+    /// :rtype: ThirdPartyRequest
+    #[classmethod]
+    pub fn from_base64(_: &Bound<PyType>, data: &str) -> PyResult<PyThirdPartyRequest> {
+        ThirdPartyRequest::deserialize_base64(data)
+            .map(PyThirdPartyRequest)
+            .map_err(|e| BiscuitValidationError::new_err(e.to_string()))
+    }
+
+    /// Serializes to raw bytes
+    ///
+    /// :return: the serialized request
+    /// :rtype: list
+    pub fn to_bytes(&self) -> PyResult<Vec<u8>> {
+        self.0
+            .serialize()
+            .map_err(|e| BiscuitSerializationError::new_err(e.to_string()))
+    }
+
+    /// Serializes to URL safe base 64 data
+    ///
+    /// :return: the serialized request
+    /// :rtype: str
+    pub fn to_base64(&self) -> PyResult<String> {
+        self.0
+            .serialize_base64()
+            .map_err(|e| BiscuitSerializationError::new_err(e.to_string()))
+    }
+
     /// Create a third-party block
     ///
     /// :param private_key: the third-party's private key used to sign the block
@@ -1124,16 +1170,13 @@ impl PyThirdPartyRequest {
     /// :type block: BlockBuilder
     /// :return: a signed block that can be appended to a Biscuit
     /// :rtype: ThirdPartyBlock
-    ///
-    /// :note: this method consumes the `ThirdPartyRequest` object.
     pub fn create_block(
-        &mut self,
+        &self,
         private_key: &PyPrivateKey,
         block: &PyBlockBuilder,
     ) -> PyResult<PyThirdPartyBlock> {
         self.0
-            .take()
-            .expect("third party request already consumed")
+            .clone()
             .create_block(
                 &private_key.0,
                 block.0.clone().expect("builder already consumed"),
@@ -1146,6 +1189,59 @@ impl PyThirdPartyRequest {
 /// Third party block contents
 #[pyclass(name = "ThirdPartyBlock")]
 pub struct PyThirdPartyBlock(ThirdPartyBlock);
+
+#[pymethods]
+impl PyThirdPartyBlock {
+    /// Deserializes a third-party block from raw bytes
+    ///
+    /// The block's signature is checked when it is appended to a token
+    ///
+    /// :param data: raw block bytes
+    /// :type data: bytes
+    /// :return: the third-party block
+    /// :rtype: ThirdPartyBlock
+    #[classmethod]
+    pub fn from_bytes(_: &Bound<PyType>, data: &[u8]) -> PyResult<PyThirdPartyBlock> {
+        ThirdPartyBlock::deserialize(data)
+            .map(PyThirdPartyBlock)
+            .map_err(|e| BiscuitValidationError::new_err(e.to_string()))
+    }
+
+    /// Deserializes a third-party block from URL safe base 64 data
+    ///
+    /// The block's signature is checked when it is appended to a token
+    ///
+    /// :param data: a (url-safe) base64-encoded string
+    /// :type data: str
+    /// :return: the third-party block
+    /// :rtype: ThirdPartyBlock
+    #[classmethod]
+    pub fn from_base64(_: &Bound<PyType>, data: &str) -> PyResult<PyThirdPartyBlock> {
+        ThirdPartyBlock::deserialize_base64(data)
+            .map(PyThirdPartyBlock)
+            .map_err(|e| BiscuitValidationError::new_err(e.to_string()))
+    }
+
+    /// Serializes to raw bytes
+    ///
+    /// :return: the serialized block
+    /// :rtype: list
+    pub fn to_bytes(&self) -> PyResult<Vec<u8>> {
+        self.0
+            .serialize()
+            .map_err(|e| BiscuitSerializationError::new_err(e.to_string()))
+    }
+
+    /// Serializes to URL safe base 64 data
+    ///
+    /// :return: the serialized block
+    /// :rtype: str
+    pub fn to_base64(&self) -> PyResult<String> {
+        self.0
+            .serialize_base64()
+            .map_err(|e| BiscuitSerializationError::new_err(e.to_string()))
+    }
+}
 
 /// ed25519 public key
 #[derive(Clone)]
