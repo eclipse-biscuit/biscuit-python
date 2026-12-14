@@ -1843,12 +1843,100 @@ impl PyUnverifiedBiscuit {
     /// :param block: a builder for the new block
     /// :type block: BlockBuilder
     /// :return: the attenuated biscuit
-    /// :rtype: Biscuit
+    /// :rtype: UnverifiedBiscuit
     pub fn append(&self, block: &PyBlockBuilder) -> PyResult<PyUnverifiedBiscuit> {
         self.0
             .append(block.0.clone().expect("builder already consumed"))
             .map_err(|e| BiscuitBuildError::new_err(e.to_string()))
             .map(PyUnverifiedBiscuit)
+    }
+
+    /// Serializes to raw bytes
+    ///
+    /// :return: the serialized biscuit
+    /// :rtype: list
+    pub fn to_bytes(&self) -> PyResult<Vec<u8>> {
+        self.0
+            .to_vec()
+            .map_err(|e| BiscuitSerializationError::new_err(e.to_string()))
+    }
+
+    /// Serializes to URL safe base 64 data
+    ///
+    /// :return: the serialized biscuit
+    /// :rtype: str
+    pub fn to_base64(&self) -> PyResult<String> {
+        self.0
+            .to_base64()
+            .map_err(|e| BiscuitSerializationError::new_err(e.to_string()))
+    }
+
+    /// Seals the token, preventing further attenuation
+    ///
+    /// :return: the sealed biscuit
+    /// :rtype: UnverifiedBiscuit
+    pub fn seal(&self) -> PyResult<PyUnverifiedBiscuit> {
+        self.0
+            .seal()
+            .map_err(|e| BiscuitBuildError::new_err(e.to_string()))
+            .map(PyUnverifiedBiscuit)
+    }
+
+    /// Create a third-party request for generating third-party blocks.
+    ///
+    /// :return: the third-party request
+    /// :rtype: ThirdPartyRequest
+    pub fn third_party_request(&self) -> PyResult<PyThirdPartyRequest> {
+        self.0
+            .third_party_request()
+            .map_err(|e| BiscuitBuildError::new_err(e.to_string()))
+            .map(PyThirdPartyRequest)
+    }
+
+    /// Create a new `UnverifiedBiscuit` by appending a third-party attenuation block
+    ///
+    /// The block's signature is checked against this token, but the external key that signed
+    /// it is not: use `block_external_key` to check it.
+    ///
+    /// :param block: the third party block to append
+    /// :type block: ThirdPartyBlock
+    /// :return: the attenuated biscuit
+    /// :rtype: UnverifiedBiscuit
+    pub fn append_third_party(&self, block: &PyThirdPartyBlock) -> PyResult<PyUnverifiedBiscuit> {
+        let block = block
+            .0
+            .serialize()
+            .map_err(|e| BiscuitSerializationError::new_err(e.to_string()))?;
+        self.0
+            .append_third_party(&block)
+            .map_err(|e| BiscuitBuildError::new_err(e.to_string()))
+            .map(PyUnverifiedBiscuit)
+    }
+
+    /// Get the external key of a block if it exists
+    ///
+    /// :param index: the block index
+    /// :type index: int
+    /// :return: the public key if it exists
+    /// :rtype: PublicKey | None
+    pub fn block_external_key(&self, index: usize) -> PyResult<Option<PyPublicKey>> {
+        let opt_key = self
+            .0
+            .block_external_key(index)
+            .map_err(|e| BiscuitBlockError::new_err(e.to_string()))?;
+
+        Ok(opt_key.map(PyPublicKey))
+    }
+
+    /// The external keys of the token's blocks, in order (`None` for blocks that are not
+    /// third-party blocks)
+    #[getter]
+    pub fn external_public_keys(&self) -> Vec<Option<PyPublicKey>> {
+        self.0
+            .external_public_keys()
+            .into_iter()
+            .map(|k| k.map(PyPublicKey))
+            .collect()
     }
 
     /// The revocation ids of the token, encoded as hexadecimal strings

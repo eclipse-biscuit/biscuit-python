@@ -93,6 +93,7 @@ It is possible to parse a biscuit token without verifying its signatures,for ins
 >>> utoken.revocation_ids
 ['f001c5714e763c69e30b9be8b647f5734df20c419c9ae3da205ceda1d858364c9b03706dee748922f629793c0d3994a530adf3cdae84bb420e5ed380322cb707']
 >>> attenuated = utoken.append(BlockBuilder("check if true"))
+>>> serialized = attenuated.to_base64()
 
 An unverified token can be verified and turned into a regular token
 

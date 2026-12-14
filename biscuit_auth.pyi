@@ -760,8 +760,56 @@ class UnverifiedBiscuit:
     # :param block: a builder for the new block
     # :type block: BlockBuilder
     # :return: the attenuated biscuit
-    # :rtype: Biscuit
+    # :rtype: UnverifiedBiscuit
     def append(self, block: BlockBuilder) -> UnverifiedBiscuit: ...
+
+    # Serializes to raw bytes
+    #
+    # :return: the serialized biscuit
+    # :rtype: list
+    def to_bytes(self) -> bytes: ...
+
+    # Serializes to URL safe base 64 data
+    #
+    # :return: the serialized biscuit
+    # :rtype: str
+    def to_base64(self) -> str: ...
+
+    # Seals the token, preventing further attenuation
+    #
+    # :return: the sealed biscuit
+    # :rtype: UnverifiedBiscuit
+    def seal(self) -> UnverifiedBiscuit: ...
+
+    # Create a third-party request for generating third-party blocks.
+    #
+    # :return: the third-party request
+    # :rtype: ThirdPartyRequest
+    def third_party_request(self) -> ThirdPartyRequest: ...
+
+    # Create a new `UnverifiedBiscuit` by appending a third-party attenuation block
+    #
+    # The block's signature is checked against this token, but the external key that signed
+    # it is not: use `block_external_key` to check it.
+    #
+    # :param block: the third party block to append
+    # :type block: ThirdPartyBlock
+    # :return: the attenuated biscuit
+    # :rtype: UnverifiedBiscuit
+    def append_third_party(self, block: ThirdPartyBlock) -> UnverifiedBiscuit: ...
+
+    # Get the external key of a block if it exists
+    #
+    # :param index: the block index
+    # :type index: int
+    # :return: the public key if it exists
+    # :rtype: PublicKey | None
+    def block_external_key(self, index: int) -> Optional[PublicKey]: ...
+
+    # The external keys of the token's blocks, in order (`None` for blocks that are not
+    # third-party blocks)
+    @property
+    def external_public_keys(self) -> List[Optional[PublicKey]]: ...
 
     # The revocation ids of the token, encoded as hexadecimal strings
     @property

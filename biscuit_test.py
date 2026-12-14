@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from biscuit_auth import Algorithm, Authorizer, AuthorizerBuilder, BinaryOpKind, Biscuit, BiscuitBuilder, BiscuitValidationError, BlockBuilder, BlockLimits, Check, CheckKind, DeserializationLimits, Fact, MapKeyType, Policy, PrivateKey, PublicKey, Rule, ScopeKind, TermType, ThirdPartyBlock, ThirdPartyRequest, UnaryOpKind, UnverifiedBiscuit
+from biscuit_auth import Algorithm, Authorizer, AuthorizerBuilder, BinaryOpKind, Biscuit, BiscuitBuildError, BiscuitBuilder, BiscuitValidationError, BlockBuilder, BlockLimits, Check, CheckKind, DeserializationLimits, Fact, MapKeyType, Policy, PrivateKey, PublicKey, Rule, ScopeKind, TermType, ThirdPartyBlock, ThirdPartyRequest, UnaryOpKind, UnverifiedBiscuit
 
 def test_fact():
     fact = Fact('fact(1, true, "", "Test", hex:aabbcc, 2023-04-29T01:00:00Z)')
@@ -467,6 +467,47 @@ def test_append_on_unverified():
 
     utoken2 = utoken.append(BlockBuilder("check if true"))
     assert utoken2.block_source(3) == "check if true;\n"
+
+def test_unverified_serialization_and_seal():
+    root = PrivateKey.random()
+    token = BiscuitBuilder("user(\"1234\")").build(root)
+
+    utoken = UnverifiedBiscuit.from_base64(token.to_base64()).append(BlockBuilder("check if true"))
+    assert UnverifiedBiscuit.from_bytes(utoken.to_bytes()).to_base64() == utoken.to_base64()
+
+    verified = UnverifiedBiscuit.from_base64(utoken.to_base64()).verify(root.public_key)
+    assert verified.block_count() == 2
+
+    sealed = utoken.seal()
+    with pytest.raises(BiscuitBuildError):
+        sealed.append(BlockBuilder("check if true"))
+    with pytest.raises(BiscuitBuildError):
+        sealed.third_party_request()
+    assert UnverifiedBiscuit.from_base64(sealed.to_base64()).verify(root.public_key).block_count() == 2
+
+def test_unverified_third_party():
+    root = PrivateKey.random()
+    third_party = PrivateKey.random()
+    token = BiscuitBuilder(
+        "user(\"1234\"); check if group(\"admin\") trusting {tp}",
+        scope_parameters={'tp': third_party.public_key},
+    ).build(root)
+
+    utoken = UnverifiedBiscuit.from_base64(token.to_base64())
+    request = ThirdPartyRequest.from_base64(utoken.third_party_request().to_base64())
+    block = request.create_block(third_party, BlockBuilder("group(\"admin\")"))
+
+    utoken2 = utoken.append_third_party(ThirdPartyBlock.from_base64(block.to_base64()))
+    assert utoken2.block_external_key(0) is None
+    assert repr(utoken2.block_external_key(1)) == repr(third_party.public_key)
+    assert [repr(k) if k else None for k in utoken2.external_public_keys] == [None, repr(third_party.public_key)]
+
+    verified = utoken2.verify(root.public_key)
+    assert AuthorizerBuilder("allow if user(\"1234\")").build(verified).authorize() == 0
+
+    other = UnverifiedBiscuit.from_base64(BiscuitBuilder("user(\"5678\")").build(root).to_base64())
+    with pytest.raises(BiscuitBuildError):
+        other.append_third_party(block)
 
 
 def test_keypair_from_private_key_der():
