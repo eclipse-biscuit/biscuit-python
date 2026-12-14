@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from biscuit_auth import Algorithm, Authorizer, AuthorizerBuilder, BinaryOpKind, Biscuit, BiscuitBuildError, BiscuitBuilder, BiscuitValidationError, BlockBuilder, BlockLimits, Check, CheckKind, DeserializationLimits, Fact, MapKeyType, Policy, PrivateKey, PublicKey, Rule, ScopeKind, TermType, ThirdPartyBlock, ThirdPartyRequest, UnaryOpKind, UnverifiedBiscuit
+from biscuit_auth import Algorithm, Authorizer, AuthorizationError, AuthorizerBuilder, BinaryOpKind, Biscuit, BiscuitBuildError, BiscuitBuilder, BiscuitValidationError, BlockBuilder, BlockLimits, Check, CheckKind, DeserializationLimits, Fact, MapKeyType, Policy, PrivateKey, PublicKey, Rule, ScopeKind, TermType, ThirdPartyBlock, ThirdPartyRequest, UnaryOpKind, UnverifiedBiscuit
 
 def test_fact():
     fact = Fact('fact(1, true, "", "Test", hex:aabbcc, 2023-04-29T01:00:00Z)')
@@ -543,6 +543,50 @@ def test_keys_to_der_and_pem():
         assert public_key.to_pem().startswith("-----BEGIN PUBLIC KEY-----\n")
         assert repr(PublicKey.from_der(public_key.to_der())) == repr(public_key)
         assert repr(PublicKey.from_pem(public_key.to_pem())) == repr(public_key)
+
+def test_authorizer_query_all_and_stats():
+    root = PrivateKey.random()
+    token = BiscuitBuilder("user(\"1234\")").build(root).append(BlockBuilder("x(1); x(2); check if user($u)"))
+    authorizer = AuthorizerBuilder("allow if user($u); u($u) <- user($u)").build(token)
+
+    assert authorizer.execution_time is None
+    assert authorizer.iterations == 0
+    assert authorizer.elapsed_steps == 0
+
+    assert authorizer.query(Rule("r($x) <- x($x)")) == []
+    assert sorted(f.terms[0] for f in authorizer.query_all(Rule("r($x) <- x($x)"))) == [1, 2]
+
+    assert authorizer.authorize() == 0
+    assert isinstance(authorizer.execution_time, timedelta)
+    assert authorizer.iterations >= 1
+    assert authorizer.elapsed_steps > 0
+
+def test_authorizer_query_exactly_one_and_limits():
+    root = PrivateKey.random()
+    token = BiscuitBuilder("user(\"1234\"); right(\"read\"); right(\"write\")").build(root)
+    builder = AuthorizerBuilder("allow if user($u); u($u) <- user($u)")
+    authorizer = builder.build(token)
+
+    assert authorizer.fact_count > 0
+    assert authorizer.query_exactly_one(Rule("r($u) <- user($u)")).terms == ["1234"]
+    with pytest.raises(AuthorizationError):
+        authorizer.query_exactly_one(Rule("r($r) <- right($r)"))
+    with pytest.raises(AuthorizationError):
+        authorizer.query_exactly_one(Rule("r($r) <- missing($r)"))
+
+    limits = builder.limits()
+    limits.max_steps = 1
+    with pytest.raises(AuthorizationError):
+        authorizer.query(Rule("r($r) <- right($r)"), limits)
+    with pytest.raises(AuthorizationError):
+        authorizer.query_all(Rule("r($r) <- right($r)"), limits)
+    with pytest.raises(AuthorizationError):
+        authorizer.query_exactly_one(Rule("r($u) <- user($u), right(\"read\")"), limits=limits)
+    with pytest.raises(AuthorizationError):
+        builder.build(token).authorize(limits)
+
+    assert len(authorizer.query(Rule("r($r) <- right($r)"))) == 2
+    assert authorizer.authorize() == 0
 
 def test_extern_func():
     def test(left, right):

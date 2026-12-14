@@ -14,6 +14,8 @@
 - `Biscuit.seal`, `Biscuit.root_key_id` and `Biscuit.external_public_keys`
 - `PublicKey` and `PrivateKey` can be serialized to DER and PEM with `to_der` and `to_pem` (Amias Channer)
 - `PublicKey.algorithm` and `PrivateKey.algorithm`
+- `Authorizer.query_all`, to query facts from all the blocks regardless of trust scopes, and execution statistics: `Authorizer.execution_time`, `Authorizer.iterations` and `Authorizer.elapsed_steps`
+- `Authorizer.query_exactly_one` and `Authorizer.fact_count`. `Authorizer.authorize`, `Authorizer.query`, `Authorizer.query_all` and `Authorizer.query_exactly_one` take optional `AuthorizerLimits` overriding the authorizer's limits for the call
 
 # 0.4.0
 
