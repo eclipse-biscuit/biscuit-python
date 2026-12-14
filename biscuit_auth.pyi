@@ -555,6 +555,18 @@ class PublicKey:
     # :rtype: bytes
     def to_bytes(self) -> bytes: ...
 
+    # Serializes a public key to DER format
+    #
+    # :return: the public key DER bytes
+    # :rtype: bytes
+    def to_der(self) -> bytes: ...
+
+    # Serializes a public key to PEM format
+    #
+    # :return: the public key PEM string
+    # :rtype: str
+    def to_pem(self) -> str: ...
+
     # Deserializes a public key from raw bytes
     #
     # :param data: the raw bytes
@@ -600,6 +612,18 @@ class PrivateKey:
     # :return: the private key bytes
     # :rtype: bytes
     def to_bytes(self) -> bytes: ...
+
+    # Serializes a private key to DER format
+    #
+    # :return: the private key DER bytes
+    # :rtype: bytes
+    def to_der(self) -> bytes: ...
+
+    # Serializes a private key to PEM format
+    #
+    # :return: the private key PEM string
+    # :rtype: str
+    def to_pem(self) -> str: ...
 
     # Deserializes a private key from raw bytes
     #

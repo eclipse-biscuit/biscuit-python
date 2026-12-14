@@ -523,6 +523,25 @@ def test_keypair_from_private_key_pem():
     private_key = PrivateKey.from_pem(pem=private_key_pem)
     assert repr(private_key) == private_key_hex
 
+def test_keys_to_der_and_pem():
+    keys = [
+        PrivateKey.random(),
+        PrivateKey.from_bytes(bytes([1] * 32), Algorithm.Secp256r1),
+        PrivateKey.from_bytes(bytes([1] * 48), Algorithm.Secp384r1),
+    ]
+    for private_key in keys:
+        public_key = private_key.public_key
+
+        assert type(private_key.to_der()) == bytes
+        assert private_key.to_pem().startswith("-----BEGIN PRIVATE KEY-----\n")
+        assert repr(PrivateKey.from_der(private_key.to_der())) == repr(private_key)
+        assert repr(PrivateKey.from_pem(private_key.to_pem())) == repr(private_key)
+
+        assert type(public_key.to_der()) == bytes
+        assert public_key.to_pem().startswith("-----BEGIN PUBLIC KEY-----\n")
+        assert repr(PublicKey.from_der(public_key.to_der())) == repr(public_key)
+        assert repr(PublicKey.from_pem(public_key.to_pem())) == repr(public_key)
+
 def test_extern_func():
     def test(left, right):
         if left == right:
