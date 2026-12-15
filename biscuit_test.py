@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from biscuit_auth import Algorithm, Authorizer, AuthorizerBuilder, BinaryOpKind, Biscuit, BiscuitBuilder, BiscuitValidationError, BlockBuilder, BlockLimits, Check, CheckKind, DeserializationLimits, Fact, MapKeyType, Policy, PrivateKey, PublicKey, Rule, ScopeKind, TermType, UnaryOpKind, UnverifiedBiscuit
+from biscuit_auth import Algorithm, Authorizer, AuthorizationError, AuthorizerBuilder, BinaryOpKind, Biscuit, BiscuitBuildError, BiscuitBuilder, BiscuitValidationError, BlockBuilder, BlockLimits, Check, CheckKind, DeserializationLimits, Fact, MapKeyType, Policy, PrivateKey, PublicKey, Rule, ScopeKind, TermType, ThirdPartyBlock, ThirdPartyRequest, UnaryOpKind, UnverifiedBiscuit
 
 def test_fact():
     fact = Fact('fact(1, true, "", "Test", hex:aabbcc, 2023-04-29T01:00:00Z)')
@@ -468,6 +468,47 @@ def test_append_on_unverified():
     utoken2 = utoken.append(BlockBuilder("check if true"))
     assert utoken2.block_source(3) == "check if true;\n"
 
+def test_unverified_serialization_and_seal():
+    root = PrivateKey.random()
+    token = BiscuitBuilder("user(\"1234\")").build(root)
+
+    utoken = UnverifiedBiscuit.from_base64(token.to_base64()).append(BlockBuilder("check if true"))
+    assert UnverifiedBiscuit.from_bytes(utoken.to_bytes()).to_base64() == utoken.to_base64()
+
+    verified = UnverifiedBiscuit.from_base64(utoken.to_base64()).verify(root.public_key)
+    assert verified.block_count() == 2
+
+    sealed = utoken.seal()
+    with pytest.raises(BiscuitBuildError):
+        sealed.append(BlockBuilder("check if true"))
+    with pytest.raises(BiscuitBuildError):
+        sealed.third_party_request()
+    assert UnverifiedBiscuit.from_base64(sealed.to_base64()).verify(root.public_key).block_count() == 2
+
+def test_unverified_third_party():
+    root = PrivateKey.random()
+    third_party = PrivateKey.random()
+    token = BiscuitBuilder(
+        "user(\"1234\"); check if group(\"admin\") trusting {tp}",
+        scope_parameters={'tp': third_party.public_key},
+    ).build(root)
+
+    utoken = UnverifiedBiscuit.from_base64(token.to_base64())
+    request = ThirdPartyRequest.from_base64(utoken.third_party_request().to_base64())
+    block = request.create_block(third_party, BlockBuilder("group(\"admin\")"))
+
+    utoken2 = utoken.append_third_party(ThirdPartyBlock.from_base64(block.to_base64()))
+    assert utoken2.block_external_key(0) is None
+    assert repr(utoken2.block_external_key(1)) == repr(third_party.public_key)
+    assert [repr(k) if k else None for k in utoken2.external_public_keys] == [None, repr(third_party.public_key)]
+
+    verified = utoken2.verify(root.public_key)
+    assert AuthorizerBuilder("allow if user(\"1234\")").build(verified).authorize() == 0
+
+    other = UnverifiedBiscuit.from_base64(BiscuitBuilder("user(\"5678\")").build(root).to_base64())
+    with pytest.raises(BiscuitBuildError):
+        other.append_third_party(block)
+
 
 def test_keypair_from_private_key_der():
     private_key_der = bytes.fromhex("302e020100300506032b6570042204200499694d0da05dcac40052663e71d50c1539465f8926dfe92033cf7aaad53d65")
@@ -481,6 +522,71 @@ def test_keypair_from_private_key_pem():
     private_key_hex = "ed25519-private/0499694d0da05dcac40052663e71d50c1539465f8926dfe92033cf7aaad53d65"
     private_key = PrivateKey.from_pem(pem=private_key_pem)
     assert repr(private_key) == private_key_hex
+
+def test_keys_to_der_and_pem():
+    keys = [
+        PrivateKey.random(),
+        PrivateKey.from_bytes(bytes([1] * 32), Algorithm.Secp256r1),
+        PrivateKey.from_bytes(bytes([1] * 48), Algorithm.Secp384r1),
+    ]
+    assert [k.algorithm for k in keys] == [Algorithm.Ed25519, Algorithm.Secp256r1, Algorithm.Secp384r1]
+    assert [k.public_key.algorithm for k in keys] == [Algorithm.Ed25519, Algorithm.Secp256r1, Algorithm.Secp384r1]
+    for private_key in keys:
+        public_key = private_key.public_key
+
+        assert type(private_key.to_der()) == bytes
+        assert private_key.to_pem().startswith("-----BEGIN PRIVATE KEY-----\n")
+        assert repr(PrivateKey.from_der(private_key.to_der())) == repr(private_key)
+        assert repr(PrivateKey.from_pem(private_key.to_pem())) == repr(private_key)
+
+        assert type(public_key.to_der()) == bytes
+        assert public_key.to_pem().startswith("-----BEGIN PUBLIC KEY-----\n")
+        assert repr(PublicKey.from_der(public_key.to_der())) == repr(public_key)
+        assert repr(PublicKey.from_pem(public_key.to_pem())) == repr(public_key)
+
+def test_authorizer_query_all_and_stats():
+    root = PrivateKey.random()
+    token = BiscuitBuilder("user(\"1234\")").build(root).append(BlockBuilder("x(1); x(2); check if user($u)"))
+    authorizer = AuthorizerBuilder("allow if user($u); u($u) <- user($u)").build(token)
+
+    assert authorizer.execution_time is None
+    assert authorizer.iterations == 0
+    assert authorizer.elapsed_steps == 0
+
+    assert authorizer.query(Rule("r($x) <- x($x)")) == []
+    assert sorted(f.terms[0] for f in authorizer.query_all(Rule("r($x) <- x($x)"))) == [1, 2]
+
+    assert authorizer.authorize() == 0
+    assert isinstance(authorizer.execution_time, timedelta)
+    assert authorizer.iterations >= 1
+    assert authorizer.elapsed_steps > 0
+
+def test_authorizer_query_exactly_one_and_limits():
+    root = PrivateKey.random()
+    token = BiscuitBuilder("user(\"1234\"); right(\"read\"); right(\"write\")").build(root)
+    builder = AuthorizerBuilder("allow if user($u); u($u) <- user($u)")
+    authorizer = builder.build(token)
+
+    assert authorizer.fact_count > 0
+    assert authorizer.query_exactly_one(Rule("r($u) <- user($u)")).terms == ["1234"]
+    with pytest.raises(AuthorizationError):
+        authorizer.query_exactly_one(Rule("r($r) <- right($r)"))
+    with pytest.raises(AuthorizationError):
+        authorizer.query_exactly_one(Rule("r($r) <- missing($r)"))
+
+    limits = builder.limits()
+    limits.max_steps = 1
+    with pytest.raises(AuthorizationError):
+        authorizer.query(Rule("r($r) <- right($r)"), limits)
+    with pytest.raises(AuthorizationError):
+        authorizer.query_all(Rule("r($r) <- right($r)"), limits)
+    with pytest.raises(AuthorizationError):
+        authorizer.query_exactly_one(Rule("r($u) <- user($u), right(\"read\")"), limits=limits)
+    with pytest.raises(AuthorizationError):
+        builder.build(token).authorize(limits)
+
+    assert len(authorizer.query(Rule("r($r) <- right($r)"))) == 2
+    assert authorizer.authorize() == 0
 
 def test_extern_func():
     def test(left, right):
@@ -500,6 +606,24 @@ def test_extern_func():
     policy = authorizer.build_unauthenticated().authorize()
     assert policy == 0
 
+def test_seal_and_root_key_id():
+    root = PrivateKey.random()
+    builder = BiscuitBuilder("user(\"1234\")")
+    builder.set_root_key_id(12)
+    token = builder.build(root).append(BlockBuilder("check if true"))
+    assert token.root_key_id() == 12
+    assert BiscuitBuilder("user(\"1234\")").build(root).root_key_id() is None
+
+    sealed = token.seal()
+    assert sealed.block_count() == 2
+    with pytest.raises(BiscuitBuildError):
+        sealed.append(BlockBuilder("check if true"))
+    with pytest.raises(BiscuitBuildError):
+        sealed.seal()
+
+    parsed = Biscuit.from_base64(sealed.to_base64(), lambda kid: root.public_key)
+    assert AuthorizerBuilder("allow if user(\"1234\")").build(parsed).authorize() == 0
+
 def test_append_third_party():
     root_private_key = PrivateKey.random()
     biscuit_builder = BiscuitBuilder("user({id})", { 'id': "1234" })
@@ -512,6 +636,29 @@ def test_append_third_party():
     biscuit_with_third_party_block = biscuit.append_third_party(third_party_private_key.public_key, third_party_block)
 
     assert repr(biscuit_with_third_party_block.block_external_key(1)) == repr(third_party_private_key.public_key)
+    assert [repr(k) if k else None for k in biscuit_with_third_party_block.external_public_keys] == [None, repr(third_party_private_key.public_key)]
+
+def test_third_party_serialization():
+    root_private_key = PrivateKey.random()
+    biscuit = BiscuitBuilder("user({id})", { 'id': "1234" }).build(root_private_key)
+
+    third_party_private_key = PrivateKey.random()
+    request = ThirdPartyRequest.from_base64(biscuit.third_party_request().to_base64())
+    assert ThirdPartyRequest.from_bytes(request.to_bytes()).to_base64() == request.to_base64()
+
+    request.create_block(third_party_private_key, BlockBuilder("external_fact(\"56\")"))
+    third_party_block = request.create_block(third_party_private_key, BlockBuilder("external_fact(\"56\")"))
+    serialized_block = third_party_block.to_base64()
+    assert ThirdPartyBlock.from_bytes(third_party_block.to_bytes()).to_base64() == serialized_block
+
+    biscuit_with_third_party_block = biscuit.append_third_party(
+        third_party_private_key.public_key,
+        ThirdPartyBlock.from_base64(serialized_block),
+    )
+    assert repr(biscuit_with_third_party_block.block_external_key(1)) == repr(third_party_private_key.public_key)
+
+    with pytest.raises(BiscuitValidationError):
+        ThirdPartyBlock.from_base64("not a block")
 
 def test_read_third_party_facts():
     root_private_key = PrivateKey.random()

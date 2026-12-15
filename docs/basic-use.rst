@@ -93,6 +93,7 @@ It is possible to parse a biscuit token without verifying its signatures,for ins
 >>> utoken.revocation_ids
 ['f001c5714e763c69e30b9be8b647f5734df20c419c9ae3da205ceda1d858364c9b03706dee748922f629793c0d3994a530adf3cdae84bb420e5ed380322cb707']
 >>> attenuated = utoken.append(BlockBuilder("check if true"))
+>>> serialized = attenuated.to_base64()
 
 An unverified token can be verified and turned into a regular token
 
@@ -142,3 +143,16 @@ Third-party blocks
 >>> new_block = BlockBuilder("external(true)")
 >>> third_party_block = third_party_request.create_block(external_private_key, new_block)
 >>> new_biscuit = token.append_third_party(external_private_key.public_key, third_party_block)
+
+Third-party requests and blocks can be serialized, to be exchanged between the token holder and the third-party service:
+
+>>> from biscuit_auth import ThirdPartyBlock, ThirdPartyRequest
+>>> serialized_request = token.third_party_request().to_base64()
+>>> # this happens in the third-party service
+>>> third_party_request = ThirdPartyRequest.from_base64(serialized_request)
+>>> new_block = BlockBuilder("external(true)")
+>>> serialized_block = third_party_request.create_block(external_private_key, new_block).to_base64()
+>>> # back to the token holder
+>>> third_party_block = ThirdPartyBlock.from_base64(serialized_block)
+>>> new_biscuit = token.append_third_party(external_private_key.public_key, third_party_block)
+

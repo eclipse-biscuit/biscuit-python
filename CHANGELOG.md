@@ -8,6 +8,14 @@
 - `Algorithm` is hashable
 - support for secp384r1 keys: `Algorithm.Secp384r1` and `ScopeKind.Secp384r1PublicKey`
 - BREAKING: `KeyPair` is removed, use `PrivateKey` directly instead
+- `ThirdPartyRequest` and `ThirdPartyBlock` can be serialized and deserialized with `to_bytes`, `to_base64`, `from_bytes` and `from_base64`
+- `ThirdPartyRequest.create_block` no longer consumes the request
+- `UnverifiedBiscuit` can be serialized (`to_bytes`, `to_base64`) and sealed, supports third-party blocks (`third_party_request`, `append_third_party`) and exposes `block_external_key` and `external_public_keys`
+- `Biscuit.seal`, `Biscuit.root_key_id` and `Biscuit.external_public_keys`
+- `PublicKey` and `PrivateKey` can be serialized to DER and PEM with `to_der` and `to_pem` (Amias Channer)
+- `PublicKey.algorithm` and `PrivateKey.algorithm`
+- `Authorizer.query_all`, to query facts from all the blocks regardless of trust scopes, and execution statistics: `Authorizer.execution_time`, `Authorizer.iterations` and `Authorizer.elapsed_steps`
+- `Authorizer.query_exactly_one` and `Authorizer.fact_count`. `Authorizer.authorize`, `Authorizer.query`, `Authorizer.query_all` and `Authorizer.query_exactly_one` take optional `AuthorizerLimits` overriding the authorizer's limits for the call
 
 # 0.4.0
 
