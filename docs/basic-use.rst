@@ -2,7 +2,7 @@ Basic use
 =========
 
 
->>> from biscuit_auth import Authorizer, AuthorizerBuilder, Biscuit, BiscuitBuilder, BlockBuilder, PrivateKey, PublicKey, Rule, UnverifiedBiscuit
+>>> from biscuit_auth import Authorizer, AuthorizerBuilder, Biscuit, BiscuitBuilder, BlockBuilder, PrivateKey, PublicKey, Rule, ThirdPartyBlock, ThirdPartyRequest, UnverifiedBiscuit
 >>> from datetime import datetime, timedelta, timezone
 
 Create and manage keys
@@ -139,14 +139,7 @@ Third-party blocks
 ------------------
 
 >>> external_private_key = PrivateKey.random()
->>> third_party_request = token.third_party_request()
->>> new_block = BlockBuilder("external(true)")
->>> third_party_block = third_party_request.create_block(external_private_key, new_block)
->>> new_biscuit = token.append_third_party(external_private_key.public_key, third_party_block)
-
-Third-party requests and blocks can be serialized, to be exchanged between the token holder and the third-party service:
-
->>> from biscuit_auth import ThirdPartyBlock, ThirdPartyRequest
+>>> # the request is serialized to be sent to the the third-party service
 >>> serialized_request = token.third_party_request().to_base64()
 >>> # this happens in the third-party service
 >>> third_party_request = ThirdPartyRequest.from_base64(serialized_request)
