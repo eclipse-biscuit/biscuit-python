@@ -73,6 +73,7 @@ dependencies = [
  "rand",
  "rand_core",
  "regex",
+ "serde",
  "serde_json",
  "thiserror",
  "time",
@@ -88,6 +89,7 @@ dependencies = [
  "nom",
  "proc-macro2",
  "quote",
+ "serde",
  "thiserror",
  "time",
 ]
@@ -97,9 +99,12 @@ name = "biscuit-python"
 version = "0.5.0-rc.1"
 dependencies = [
  "biscuit-auth",
+ "biscuit-parser",
  "chrono",
  "hex",
  "pyo3",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

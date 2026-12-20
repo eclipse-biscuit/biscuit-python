@@ -81,6 +81,15 @@ Traceback (most recent call last):
     ...
 biscuit_auth.DataLogError: error generating Datalog: datalog parsing error: ParseErrors { errors: [ParseError { input: ";", message: Some("unexpected trailing data after fact: ';'") }] }
 
+The parse errors are available on the exception:
+
+>>> from biscuit_auth import DataLogError
+>>> try:
+...   Fact("user(1234);")
+... except DataLogError as e:
+...   print(e.parse_errors)
+[ParseError(input=';', message="unexpected trailing data after fact: ';'")]
+
 Supported types
 ---------------
 

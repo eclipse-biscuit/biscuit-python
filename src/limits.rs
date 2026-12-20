@@ -8,6 +8,7 @@ use std::hash::Hash;
 
 use ::biscuit_auth::limits;
 use pyo3::prelude::*;
+use pyo3::types::PyType;
 
 use crate::PyAlgorithm;
 
@@ -327,10 +328,25 @@ where
 macro_rules! py_enum {
     ($(#[$meta:meta])* $py_name:literal, $name:ident, $rust:ty, { $($variant:ident => $rust_variant:expr),* $(,)? }) => {
         $(#[$meta])*
-        #[pyclass(eq, eq_int, hash, frozen, name = $py_name, from_py_object)]
+        #[pyclass(eq, eq_int, hash, frozen, name = $py_name, module = "biscuit_auth", from_py_object)]
         #[derive(PartialEq, Eq, Hash, Clone, Copy)]
         pub enum $name {
             $($variant),*
+        }
+
+        #[pymethods]
+        impl $name {
+            fn __reduce__<'py>(
+                slf: &Bound<'py, Self>,
+            ) -> PyResult<(Bound<'py, PyAny>, (Bound<'py, PyType>, &'static str))> {
+                let name = match *slf.get() {
+                    $($name::$variant => stringify!($variant)),*
+                };
+                Ok((
+                    slf.py().import("builtins")?.getattr("getattr")?,
+                    (slf.py().get_type::<Self>(), name),
+                ))
+            }
         }
 
         impl From<$name> for $rust {
