@@ -1,6 +1,6 @@
 [package]
 name = "biscuit-python"
-version = "0.5.0-rc.1"
+version = "0.5.0"
 edition = "2021"
 
 [lib]
@@ -8,8 +8,8 @@ name = "biscuit_auth"
 crate-type = ["cdylib"]
 
 [dependencies]
-biscuit-auth = { version = "7.0.0", git = "https://github.com/eclipse-biscuit/biscuit-rust.git", rev = "c054ec34272d9493320d19c6c922e2ac99112e3d", features = ["pem", "serde-types"] }
-biscuit-parser = { version = "0.3.0", git = "https://github.com/eclipse-biscuit/biscuit-rust.git", rev = "c054ec34272d9493320d19c6c922e2ac99112e3d" }
+biscuit-auth = { version = "7.1.0", features = ["pem", "serde-types"] }
+biscuit-parser = "0.3.0"
 pyo3 = { version = "0.28.2", features = ["extension-module", "chrono"] }
 hex = "0.4"
 chrono = "0.4"

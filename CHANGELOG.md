@@ -1,6 +1,6 @@
 # 0.5.0
 
-- biscuit-rust 7.0.0
+- biscuit-rust 7.1.0
 - support for configurable step limits
 - `AuthorizerLimits` is now exported from the module
 - support for deserialization limits: `Biscuit.from_bytes`, `Biscuit.from_base64` and `UnverifiedBiscuit.from_base64` take an optional `DeserializationLimits` argument
